@@ -1,0 +1,6 @@
+{
+  "name": "VanRakshak",
+  "description": "Forest Operations and Protection System for field rangers, beat patrols, wildlife & threat incident reporting, and tactical resource management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
