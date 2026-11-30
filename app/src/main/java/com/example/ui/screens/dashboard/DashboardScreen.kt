@@ -23,17 +23,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AddAlert
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.AssignmentTurnedIn
+import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Forest
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -42,6 +49,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,10 +77,16 @@ import com.example.core.constants.AppConstants
 import com.example.core.model.ActivityItem
 import com.example.core.model.ActivityType
 import com.example.core.model.DashboardStats
-import com.example.core.model.DemoRole
+import com.example.core.model.DemoUser
 import com.example.core.model.Incident
 import com.example.core.model.IncidentCategory
+import com.example.core.model.IncidentStatus
+import com.example.core.model.Priority
+import com.example.core.model.SessionState
+import com.example.core.model.TaskStatus
 import com.example.core.model.UiState
+import com.example.core.model.UserRole
+import com.example.core.service.PermissionService
 import com.example.core.util.timeOfDayGreeting
 import com.example.ui.components.DemoDisclaimerBanner
 import com.example.ui.components.ErrorStateView
@@ -90,7 +104,7 @@ import java.util.Locale
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
-    demoRole: DemoRole,
+    authSession: SessionState.Authenticated,
     unreadNotificationCount: Int,
     onNotificationsClick: () -> Unit,
     onReportIncidentClick: (String?) -> Unit,
@@ -98,10 +112,17 @@ fun DashboardScreen(
     onIncidentClick: (String) -> Unit,
     onViewAllTasksClick: () -> Unit,
     onTaskClick: (String) -> Unit,
+    onOpenMapClick: () -> Unit,
+    onOpenAdminOperationsClick: () -> Unit,
+    onOpenAdminUsersClick: () -> Unit,
+    onOpenAdminAnalyticsClick: () -> Unit,
+    onOpenSettingsClick: () -> Unit,
     onSwitchRoleClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val effectiveRole = authSession.effectiveRole
+    val activeUser = authSession.user
 
     val greeting = remember {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -120,7 +141,8 @@ fun DashboardScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp),
+                .widthIn(max = 720.dp)
+                .testTag("dashboard_list"),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -128,28 +150,17 @@ fun DashboardScreen(
                 DashboardHeader(
                     greeting = greeting,
                     dateLabel = dateLabel,
-                    demoRole = demoRole,
+                    user = activeUser,
+                    effectiveRole = effectiveRole,
                     unreadCount = unreadNotificationCount,
                     onNotificationsClick = onNotificationsClick
                 )
             }
 
             item {
-                DemoRolePreviewStrip(
-                    demoRole = demoRole,
+                DemoSessionStatusStrip(
+                    authSession = authSession,
                     onSwitchRoleClick = onSwitchRoleClick
-                )
-            }
-
-            item {
-                DashboardHeroCard(
-                    onReportClick = { onReportIncidentClick(null) }
-                )
-            }
-
-            item {
-                QuickActionsSection(
-                    onQuickAction = { category -> onReportIncidentClick(category.label) }
                 )
             }
 
@@ -169,33 +180,147 @@ fun DashboardScreen(
 
                 is UiState.Success -> {
                     val data = state.data
+                    val visibleIncidents = PermissionService.visibleIncidentsFor(
+                        incidents = data.allIncidents,
+                        role = effectiveRole,
+                        userId = activeUser.id
+                    )
 
-                    item {
-                        RoleSpecificPreviewSection(
-                            demoRole = demoRole,
-                            content = data,
-                            onReportIncidentClick = { onReportIncidentClick(null) },
-                            onIncidentClick = onIncidentClick,
-                            onTaskClick = onTaskClick,
-                            onViewAllIncidentsClick = onViewAllIncidentsClick,
-                            onViewAllTasksClick = onViewAllTasksClick
-                        )
-                    }
+                    when (effectiveRole) {
+                        UserRole.CITIZEN -> {
+                            item {
+                                DashboardHeroCard(
+                                    title = "Protecting Our Forests",
+                                    subtitle = "Report environmental threats responsibly and track public forest safety updates.",
+                                    ctaLabel = "Report Incident",
+                                    onReportClick = { onReportIncidentClick(null) }
+                                )
+                            }
 
-                    item {
-                        StatisticsSection(stats = data.stats)
-                    }
+                            item {
+                                QuickActionsSection(
+                                    onQuickAction = { category -> onReportIncidentClick(category.label) }
+                                )
+                            }
 
-                    item {
-                        RecentIncidentsSection(
-                            incidents = data.recentIncidents,
-                            onViewAll = onViewAllIncidentsClick,
-                            onIncidentClick = onIncidentClick
-                        )
-                    }
+                            item {
+                                CitizenSummarySection(
+                                    user = activeUser,
+                                    visibleIncidents = visibleIncidents,
+                                    unreadNotificationCount = unreadNotificationCount,
+                                    onNotificationsClick = onNotificationsClick,
+                                    onViewAllReportsClick = onViewAllIncidentsClick
+                                )
+                            }
 
-                    item {
-                        DepartmentActivitySection(activities = data.activities)
+                            item {
+                                RecentIncidentsSection(
+                                    title = "My Reports & Public Updates",
+                                    incidents = visibleIncidents.take(3),
+                                    onViewAll = onViewAllIncidentsClick,
+                                    onIncidentClick = onIncidentClick
+                                )
+                            }
+
+                            item {
+                                ForestSafetyTipsCard()
+                            }
+                        }
+
+                        UserRole.FOREST_OFFICER -> {
+                            item {
+                                OfficerOperationalShortcuts(
+                                    onOpenMap = onOpenMapClick,
+                                    onOpenIncidents = onViewAllIncidentsClick,
+                                    onOpenTasks = onViewAllTasksClick,
+                                    onOpenNotifications = onNotificationsClick
+                                )
+                            }
+
+                            item {
+                                OfficerSnapshotSection(
+                                    user = activeUser,
+                                    assignedIncidents = visibleIncidents,
+                                    tasks = data.tasks
+                                )
+                            }
+
+                            val criticalAlerts = visibleIncidents.filter {
+                                it.priority == Priority.CRITICAL || it.priority == Priority.HIGH
+                            }
+                            if (criticalAlerts.isNotEmpty()) {
+                                item {
+                                    PriorityAlertsCard(
+                                        alerts = criticalAlerts.take(2),
+                                        onIncidentClick = onIncidentClick
+                                    )
+                                }
+                            }
+
+                            item {
+                                OfficerTasksPreviewSection(
+                                    tasks = data.tasks.filter { it.status != TaskStatus.COMPLETED }.take(3),
+                                    onTaskClick = onTaskClick,
+                                    onViewAllTasksClick = onViewAllTasksClick
+                                )
+                            }
+
+                            item {
+                                RecentIncidentsSection(
+                                    title = "Assigned & Active Incidents (Demo)",
+                                    incidents = visibleIncidents.take(3),
+                                    onViewAll = onViewAllIncidentsClick,
+                                    onIncidentClick = onIncidentClick
+                                )
+                            }
+
+                            item {
+                                DepartmentActivitySection(activities = data.activities)
+                            }
+                        }
+
+                        UserRole.ADMINISTRATOR -> {
+                            item {
+                                AdminDerivedMetricsSection(
+                                    demoUsers = data.demoUserDirectory,
+                                    allIncidents = data.allIncidents,
+                                    tasks = data.tasks
+                                )
+                            }
+
+                            item {
+                                SystemStatusIndicatorsCard()
+                            }
+
+                            item {
+                                AdminNavigationShortcutsCard(
+                                    onOpenOperations = onOpenAdminOperationsClick,
+                                    onOpenUsers = onOpenAdminUsersClick,
+                                    onOpenAnalytics = onOpenAdminAnalyticsClick,
+                                    onOpenSettings = onOpenSettingsClick
+                                )
+                            }
+
+                            item {
+                                AdminOverviewCard(
+                                    demoOfficers = data.demoOfficers,
+                                    demoApprovals = data.demoApprovals
+                                )
+                            }
+
+                            item {
+                                RecentIncidentsSection(
+                                    title = "System-Wide Incidents (Demo)",
+                                    incidents = visibleIncidents.take(3),
+                                    onViewAll = onViewAllIncidentsClick,
+                                    onIncidentClick = onIncidentClick
+                                )
+                            }
+
+                            item {
+                                DepartmentActivitySection(activities = data.activities)
+                            }
+                        }
                     }
                 }
             }
@@ -209,18 +334,12 @@ fun DashboardScreen(
 private fun DashboardHeader(
     greeting: String,
     dateLabel: String,
-    demoRole: DemoRole,
+    user: DemoUser,
+    effectiveRole: UserRole,
     unreadCount: Int,
     onNotificationsClick: () -> Unit
 ) {
     val extras = VanRakshakThemeExtras.colors
-    val initials = remember(demoRole) {
-        demoRole.demoPersonName.split(" ")
-            .take(2)
-            .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-            .joinToString("")
-    }
-
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -239,7 +358,7 @@ private fun DashboardHeader(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = initials,
+                        text = user.initials,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -248,14 +367,24 @@ private fun DashboardHeader(
 
             Column {
                 Text(
-                    text = "$greeting, ${demoRole.demoPersonName}",
+                    text = "$greeting, ${user.fullName}",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val subtitle = buildString {
+                    append(dateLabel)
+                    append(" • ")
+                    append(effectiveRole.displayName)
+                    if (!user.designation.isNullOrBlank()) {
+                        append(" (")
+                        append(user.designation)
+                        append(")")
+                    }
+                }
                 Text(
-                    text = "$dateLabel • ${demoRole.displayName} (Demo)",
+                    text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -299,13 +428,15 @@ private fun DashboardHeader(
 }
 
 @Composable
-private fun DemoRolePreviewStrip(
-    demoRole: DemoRole,
+private fun DemoSessionStatusStrip(
+    authSession: SessionState.Authenticated,
     onSwitchRoleClick: () -> Unit
 ) {
     val extras = VanRakshakThemeExtras.colors
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("dashboard_role_strip"),
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, extras.border)
@@ -319,18 +450,22 @@ private fun DemoRolePreviewStrip(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = AppConstants.DEMO_ROLE_DISCLAIMER,
+                    text = if (authSession.isRoleSwitched) {
+                        "${AppConstants.DEMO_ROLE_SWITCH_LABEL} • Viewing as ${authSession.effectiveRole.displayName}"
+                    } else {
+                        "DEMO MODE • ${authSession.effectiveRole.dashboardTitle}"
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = if (authSession.isRoleSwitched) extras.warning else MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Previewing ${demoRole.displayName} interface",
+                    text = "Signed in as @${authSession.originalUser.username} (${authSession.user.accountType})",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             TextButton(onClick = onSwitchRoleClick) {
-                Text("Switch Role")
+                Text("Role / Profile")
             }
         }
     }
@@ -338,11 +473,16 @@ private fun DemoRolePreviewStrip(
 
 @Composable
 private fun DashboardHeroCard(
+    title: String,
+    subtitle: String,
+    ctaLabel: String,
     onReportClick: () -> Unit
 ) {
     val deepForest = VanRakshakThemeExtras.colors.deepForest
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("citizen_dashboard_hero"),
         shape = MaterialTheme.shapes.large,
         color = deepForest
     ) {
@@ -371,13 +511,13 @@ private fun DashboardHeroCard(
                     .padding(18.dp)
             ) {
                 Text(
-                    text = "Protecting Our Forests",
+                    text = title,
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Stay informed, coordinate field operations, and help protect forest ecosystems.",
+                    text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.90f)
                 )
@@ -398,7 +538,7 @@ private fun DashboardHeroCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Report Incident")
+                    Text(ctaLabel)
                 }
             }
         }
@@ -508,20 +648,21 @@ private fun QuickActionTile(
 }
 
 @Composable
-private fun RoleSpecificPreviewSection(
-    demoRole: DemoRole,
-    content: DashboardContent,
-    onReportIncidentClick: () -> Unit,
-    onIncidentClick: (String) -> Unit,
-    onTaskClick: (String) -> Unit,
-    onViewAllIncidentsClick: () -> Unit,
-    onViewAllTasksClick: () -> Unit
+private fun CitizenSummarySection(
+    user: DemoUser,
+    visibleIncidents: List<Incident>,
+    unreadNotificationCount: Int,
+    onNotificationsClick: () -> Unit,
+    onViewAllReportsClick: () -> Unit
 ) {
     val extras = VanRakshakThemeExtras.colors
+    val ownReports = visibleIncidents.filter { it.reporterUserId == user.id }
+    val resolvedOwn = ownReports.count { it.status == IncidentStatus.RESOLVED }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("role_specific_section"),
+            .testTag("citizen_dashboard_section"),
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, extras.border)
@@ -530,188 +671,247 @@ private fun RoleSpecificPreviewSection(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Text(
+                text = "Citizen Report Status Summary",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = when (demoRole) {
-                        DemoRole.CITIZEN -> "Citizen Stewardship Preview"
-                        DemoRole.FOREST_OFFICER -> "Officer Field Workspace"
-                        DemoRole.ADMINISTRATOR -> "Division Command Overview"
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                StatMetricCard(
+                    label = "My Submissions",
+                    value = ownReports.size.toString(),
+                    icon = Icons.Outlined.ReportProblem,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
                 )
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = MaterialTheme.shapes.extraSmall
+                StatMetricCard(
+                    label = "Resolved",
+                    value = resolvedOwn.toString(),
+                    icon = Icons.Outlined.AssignmentTurnedIn,
+                    tint = extras.success,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onViewAllReportsClick,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = demoRole.displayName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                    Text("View My Reports")
+                }
+                OutlinedButton(
+                    onClick = onNotificationsClick,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Alerts ($unreadNotificationCount)")
                 }
             }
+        }
+    }
+}
 
-            when (demoRole) {
-                DemoRole.CITIZEN -> {
-                    Text(
-                        text = "Community workflow preview: report environmental hazards responsibly, track sample submissions, and review wildlife corridor advisories.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Surface(
-                        color = extras.warningContainer.copy(alpha = 0.65f),
-                        shape = MaterialTheme.shapes.small
+@Composable
+private fun ForestSafetyTipsCard() {
+    val extras = VanRakshakThemeExtras.colors
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("citizen_safety_tips_card"),
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, extras.border)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.HealthAndSafety,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Forest Safety & Emergency Info (Demo)",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            Text(
+                text = "• Keep clear of dry brush firelines during summer watch alerts.\n• Report wildlife sightings near village corridors promptly without approaching animals.\n• Demo Helpline Placeholder: 1800-000-VAN (fictional sample number).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfficerOperationalShortcuts(
+    onOpenMap: () -> Unit,
+    onOpenIncidents: () -> Unit,
+    onOpenTasks: () -> Unit,
+    onOpenNotifications: () -> Unit
+) {
+    val extras = VanRakshakThemeExtras.colors
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = "Officer Field Shortcuts",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            QuickActionTile(
+                label = "Operations Map",
+                icon = Icons.Outlined.Map,
+                accentColor = MaterialTheme.colorScheme.primary,
+                onClick = onOpenMap,
+                modifier = Modifier.weight(1f).testTag("officer_shortcut_map")
+            )
+            QuickActionTile(
+                label = "Field Tasks",
+                icon = Icons.Outlined.Assignment,
+                accentColor = extras.info,
+                onClick = onOpenTasks,
+                modifier = Modifier.weight(1f).testTag("officer_shortcut_tasks")
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            QuickActionTile(
+                label = "Incidents",
+                icon = Icons.Outlined.ReportProblem,
+                accentColor = extras.warning,
+                onClick = onOpenIncidents,
+                modifier = Modifier.weight(1f).testTag("officer_shortcut_incidents")
+            )
+            QuickActionTile(
+                label = "Notifications",
+                icon = Icons.Outlined.Notifications,
+                accentColor = extras.danger,
+                onClick = onOpenNotifications,
+                modifier = Modifier.weight(1f).testTag("officer_shortcut_notifications")
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfficerSnapshotSection(
+    user: DemoUser,
+    assignedIncidents: List<Incident>,
+    tasks: List<com.example.core.model.FieldTask>
+) {
+    val extras = VanRakshakThemeExtras.colors
+    val pendingTasks = tasks.count { it.status == TaskStatus.PENDING || it.status == TaskStatus.ASSIGNED }
+    val activeOps = tasks.count { it.status == TaskStatus.IN_PROGRESS }
+
+    Column(
+        modifier = Modifier.testTag("officer_dashboard_section"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "Officer Duty Snapshot • ${user.designation ?: user.role.displayName}",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        DemoDisclaimerBanner(title = AppConstants.DEMO_DATA_LABEL)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StatMetricCard(
+                label = "Assigned Incidents",
+                value = assignedIncidents.size.toString(),
+                icon = Icons.Outlined.ReportProblem,
+                tint = extras.warning,
+                modifier = Modifier.weight(1f)
+            )
+            StatMetricCard(
+                label = "Pending Field Tasks",
+                value = pendingTasks.toString(),
+                icon = Icons.Outlined.PendingActions,
+                tint = extras.danger,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StatMetricCard(
+                label = "Active Operations",
+                value = activeOps.toString(),
+                icon = Icons.Outlined.FactCheck,
+                tint = extras.info,
+                modifier = Modifier.weight(1f)
+            )
+            StatMetricCard(
+                label = "Completed Tasks",
+                value = tasks.count { it.status == TaskStatus.COMPLETED }.toString(),
+                icon = Icons.Outlined.AssignmentTurnedIn,
+                tint = extras.success,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PriorityAlertsCard(
+    alerts: List<Incident>,
+    onIncidentClick: (String) -> Unit
+) {
+    val extras = VanRakshakThemeExtras.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = extras.dangerContainer.copy(alpha = 0.45f),
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, extras.danger.copy(alpha = 0.3f))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Priority Field Alerts (Demo)",
+                style = MaterialTheme.typography.titleMedium,
+                color = extras.onDangerContainer
+            )
+            alerts.forEach { alert ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable { onIncidentClick(alert.id) },
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, extras.border)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Pets,
-                                contentDescription = null,
-                                tint = extras.onWarningContainer
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Wildlife Advisory Preview (Zone B)",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = extras.onWarningContainer
-                                )
-                                Text(
-                                    text = "Avoid dusk transit near River Corridor grazing trail (sample notice).",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = extras.onWarningContainer
-                                )
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = onReportIncidentClick, modifier = Modifier.weight(1f)) {
-                            Text("New Report Preview")
-                        }
-                        TextButton(onClick = onViewAllIncidentsClick, modifier = Modifier.weight(1f)) {
-                            Text("Track Sample Reports")
-                        }
-                    }
-                }
-
-                DemoRole.FOREST_OFFICER -> {
-                    Text(
-                        text = "Assigned field queue preview: inspect active beat reports and monitor upcoming field verification tasks.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    content.tasks.take(2).forEach { task ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable { onTaskClick(task.id) },
-                            color = MaterialTheme.colorScheme.background,
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(1.dp, extras.border)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${task.id} • ${task.title}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "${task.locationName} • Due ${task.dueDate}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                TaskStatusBadge(status = task.status)
-                            }
-                        }
-                    }
-                    TextButton(onClick = onViewAllTasksClick) {
-                        Text("Open All Field Tasks")
-                    }
-                }
-
-                DemoRole.ADMINISTRATOR -> {
-                    Text(
-                        text = "Division oversight preview: monitor fictional officer assignments and pending operational sign-offs.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "Officer Roster Preview (Demo)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    content.demoOfficers.take(3).forEach { officer ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Groups,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Column {
-                                    Text(officer.name, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        "${officer.zone} • ${officer.activeTasks} active tasks",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${alert.id} • ${alert.title}", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = officer.statusLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                "${alert.locationName} • ${alert.reportedAt}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
-                    content.demoApprovals.firstOrNull()?.let { approval ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                            shape = MaterialTheme.shapes.small
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.VerifiedUser,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Pending approval preview: ${approval.title}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
+                        PriorityBadge(priority = alert.priority)
                     }
                 }
             }
@@ -720,113 +920,316 @@ private fun RoleSpecificPreviewSection(
 }
 
 @Composable
-private fun StatisticsSection(stats: DashboardStats) {
+private fun OfficerTasksPreviewSection(
+    tasks: List<com.example.core.model.FieldTask>,
+    onTaskClick: (String) -> Unit,
+    onViewAllTasksClick: () -> Unit
+) {
     val extras = VanRakshakThemeExtras.colors
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, extras.border)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "Operational Snapshot",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "Demo Only",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Pending Field Tasks", style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onViewAllTasksClick) { Text("View All") }
+            }
+            tasks.forEach { task ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable { onTaskClick(task.id) },
+                    color = MaterialTheme.colorScheme.background,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, extras.border)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${task.id} • ${task.title}", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "${task.locationName} • Due ${task.dueDate}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TaskStatusBadge(status = task.status)
+                    }
+                }
+            }
         }
+    }
+}
 
-        DemoDisclaimerBanner(title = AppConstants.DEMO_DATA_LABEL)
+@Composable
+private fun AdminDerivedMetricsSection(
+    demoUsers: List<DemoUser>,
+    allIncidents: List<Incident>,
+    tasks: List<com.example.core.model.FieldTask>
+) {
+    val extras = VanRakshakThemeExtras.colors
+    val citizenCount = demoUsers.count { it.role == UserRole.CITIZEN }
+    val officerCount = demoUsers.count { it.role == UserRole.FOREST_OFFICER }
+    val adminCount = demoUsers.count { it.role == UserRole.ADMINISTRATOR }
+    val pendingIncidents = allIncidents.count {
+        it.status != IncidentStatus.RESOLVED && it.status != IncidentStatus.REJECTED
+    }
+    val activeOperations = tasks.count { it.status != TaskStatus.COMPLETED }
 
+    Column(
+        modifier = Modifier.testTag("admin_dashboard_section"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "System Command Metrics (Derived Demo Data)",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        DemoDisclaimerBanner(
+            title = "ADMINISTRATOR OVERVIEW (DEMO)",
+            subtitle = "Counts derived dynamically from in-memory demo user directory and sample records."
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             StatMetricCard(
-                label = "Active Incidents",
-                value = stats.activeIncidents.toString(),
+                label = "Total Demo Users",
+                value = demoUsers.size.toString(),
+                icon = Icons.Outlined.Groups,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+            StatMetricCard(
+                label = "Total Incidents",
+                value = allIncidents.size.toString(),
                 icon = Icons.Outlined.ReportProblem,
                 tint = extras.danger,
                 modifier = Modifier.weight(1f)
             )
-            StatMetricCard(
-                label = "Pending Reports",
-                value = stats.pendingReports.toString(),
-                icon = Icons.Outlined.PendingActions,
-                tint = extras.warning,
-                modifier = Modifier.weight(1f)
-            )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             StatMetricCard(
-                label = "Resolved Cases",
-                value = stats.resolvedCases.toString(),
-                icon = Icons.Outlined.AssignmentTurnedIn,
-                tint = extras.success,
+                label = "Pending Incidents",
+                value = pendingIncidents.toString(),
+                icon = Icons.Outlined.PendingActions,
+                tint = extras.warning,
                 modifier = Modifier.weight(1f)
             )
             StatMetricCard(
-                label = "Field Inspections",
-                value = stats.fieldInspections.toString(),
+                label = "Active Operations",
+                value = activeOperations.toString(),
                 icon = Icons.Outlined.FactCheck,
                 tint = extras.info,
                 modifier = Modifier.weight(1f)
             )
         }
-
-        // Compact distribution bar visualization
         Surface(
+            modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.small,
             border = BorderStroke(1.dp, extras.border)
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Sample Case Distribution (Demo)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                val total = (stats.activeIncidents + stats.pendingReports + stats.resolvedCases)
-                    .coerceAtLeast(1)
-                    .toFloat()
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                ) {
-                    val activeW = size.width * (stats.activeIncidents / total)
-                    val pendingW = size.width * (stats.pendingReports / total)
-                    val resolvedW = (size.width - activeW - pendingW).coerceAtLeast(0f)
+                Text("Citizens: $citizenCount", style = MaterialTheme.typography.labelLarge)
+                Text("Officers: $officerCount", style = MaterialTheme.typography.labelLarge)
+                Text("Admins: $adminCount", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
 
-                    drawRoundRect(
-                        color = extras.danger,
-                        topLeft = Offset.Zero,
-                        size = Size(activeW, size.height),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+@Composable
+private fun SystemStatusIndicatorsCard() {
+    val extras = VanRakshakThemeExtras.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, extras.border)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("System Status Indicators (Demo)", style = MaterialTheme.typography.titleMedium)
+            StatusIndicatorRow("Demo Auth Engine", "Active (In-Memory)")
+            StatusIndicatorRow("RBAC Route Guard", "Enforced")
+            StatusIndicatorRow("Local Preferences Store", "Operational")
+        }
+    }
+}
+
+@Composable
+private fun StatusIndicatorRow(label: String, status: String) {
+    val extras = VanRakshakThemeExtras.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.CheckCircleOutline,
+                contentDescription = null,
+                tint = extras.success,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelMedium,
+            color = extras.success
+        )
+    }
+}
+
+@Composable
+private fun AdminNavigationShortcutsCard(
+    onOpenOperations: () -> Unit,
+    onOpenUsers: () -> Unit,
+    onOpenAnalytics: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val extras = VanRakshakThemeExtras.colors
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = "Administrative Modules",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            QuickActionTile(
+                label = "Operations Overview",
+                icon = Icons.Outlined.AdminPanelSettings,
+                accentColor = MaterialTheme.colorScheme.primary,
+                onClick = onOpenOperations,
+                modifier = Modifier.weight(1f).testTag("admin_shortcut_operations")
+            )
+            QuickActionTile(
+                label = "User Directory",
+                icon = Icons.Outlined.Groups,
+                accentColor = extras.info,
+                onClick = onOpenUsers,
+                modifier = Modifier.weight(1f).testTag("admin_shortcut_users")
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            QuickActionTile(
+                label = "Analytics Preview",
+                icon = Icons.Outlined.Analytics,
+                accentColor = extras.warning,
+                onClick = onOpenAnalytics,
+                modifier = Modifier.weight(1f).testTag("admin_shortcut_analytics")
+            )
+            QuickActionTile(
+                label = "System Settings",
+                icon = Icons.Outlined.Settings,
+                accentColor = MaterialTheme.colorScheme.primary,
+                onClick = onOpenSettings,
+                modifier = Modifier.weight(1f).testTag("admin_shortcut_settings")
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminOverviewCard(
+    demoOfficers: List<com.example.core.model.DemoOfficerOverview>,
+    demoApprovals: List<com.example.core.model.DemoPendingApproval>
+) {
+    val extras = VanRakshakThemeExtras.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, extras.border)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Division Roster & Approvals (Demo)",
+                style = MaterialTheme.typography.titleMedium
+            )
+            demoOfficers.forEach { officer ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(officer.name, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${officer.zone} • ${officer.activeTasks} active tasks",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = officer.statusLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    drawRect(
-                        color = extras.warning,
-                        topLeft = Offset(activeW, 0f),
-                        size = Size(pendingW, size.height)
-                    )
-                    drawRoundRect(
-                        color = extras.success,
-                        topLeft = Offset(activeW + pendingW, 0f),
-                        size = Size(resolvedW, size.height),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                    )
+                }
+            }
+            demoApprovals.firstOrNull()?.let { approval ->
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.VerifiedUser,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Pending approval preview: ${approval.title}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
             }
         }
@@ -887,6 +1290,7 @@ private fun StatMetricCard(
 
 @Composable
 private fun RecentIncidentsSection(
+    title: String,
     incidents: List<Incident>,
     onViewAll: () -> Unit,
     onIncidentClick: (String) -> Unit
@@ -898,9 +1302,10 @@ private fun RecentIncidentsSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Recent Incidents (Demo)",
+                text = title,
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f)
             )
             TextButton(
                 onClick = onViewAll,

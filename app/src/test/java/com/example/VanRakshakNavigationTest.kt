@@ -7,27 +7,31 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import com.example.app.AppContainer
 import com.example.app.VanRakshakApp
+import com.example.core.constants.AppConstants
 import com.example.core.constants.NavRoutes
 import com.example.core.data.mock.MockVanRakshakData
 import com.example.core.model.ActivityItem
+import com.example.core.model.AuthSession
 import com.example.core.model.DashboardStats
 import com.example.core.model.DemoOfficerOverview
 import com.example.core.model.DemoPendingApproval
-import com.example.core.model.DemoRole
 import com.example.core.model.FieldTask
 import com.example.core.model.Incident
 import com.example.core.model.MapZone
+import com.example.core.model.TaskStatus
 import com.example.core.model.ThemeMode
+import com.example.core.model.TimelineEntry
 import com.example.core.model.UserPreferences
+import com.example.core.model.UserRole
+import com.example.core.service.AuthService
 import com.example.core.service.DashboardService
 import com.example.core.service.IncidentService
+import com.example.core.service.MockAuthService
 import com.example.core.service.PreferencesRepository
 import com.example.core.service.TaskService
 import kotlinx.coroutines.flow.Flow
@@ -41,7 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-private class FakePreferencesRepository(
+class FakePreferencesRepository(
     initial: UserPreferences = UserPreferences(onboardingCompleted = true)
 ) : PreferencesRepository {
     private val state = MutableStateFlow(initial)
@@ -51,11 +55,6 @@ private class FakePreferencesRepository(
 
     override suspend fun setOnboardingCompleted(completed: Boolean): Result<Unit> {
         state.value = state.value.copy(onboardingCompleted = completed)
-        return Result.success(Unit)
-    }
-
-    override suspend fun setDemoRole(role: DemoRole): Result<Unit> {
-        state.value = state.value.copy(demoRole = role)
         return Result.success(Unit)
     }
 
@@ -83,6 +82,46 @@ private class FakePreferencesRepository(
         return Result.success(Unit)
     }
 
+    override suspend fun saveSession(session: AuthSession?): Result<Unit> {
+        if (session == null || !session.rememberSession) {
+            return clearSessionOnly()
+        }
+        state.value = state.value.copy(
+            persistedUserId = session.userId,
+            persistedActiveRole = session.activeRole,
+            persistedOriginalUserId = session.originalUserId,
+            persistedRememberSession = session.rememberSession,
+            persistedIssuedAtMillis = session.issuedAtEpochMillis,
+            persistedExpiresAtMillis = session.expiresAtEpochMillis
+        )
+        return Result.success(Unit)
+    }
+
+    override suspend fun clearSessionOnly(): Result<Unit> {
+        state.value = state.value.copy(
+            persistedUserId = null,
+            persistedActiveRole = null,
+            persistedOriginalUserId = null,
+            persistedIssuedAtMillis = 0L,
+            persistedExpiresAtMillis = 0L
+        )
+        return Result.success(Unit)
+    }
+
+    override suspend fun setCustomDisplayName(userId: String, displayName: String): Result<Unit> {
+        state.value = state.value.copy(
+            customDisplayNames = state.value.customDisplayNames + (userId to displayName.trim())
+        )
+        return Result.success(Unit)
+    }
+
+    override suspend fun resetCustomDisplayName(userId: String): Result<Unit> {
+        state.value = state.value.copy(
+            customDisplayNames = state.value.customDisplayNames - userId
+        )
+        return Result.success(Unit)
+    }
+
     override suspend fun resetDemoPreferences(): Result<Unit> {
         state.value = UserPreferences(onboardingCompleted = false)
         return Result.success(Unit)
@@ -93,7 +132,7 @@ private class FakePreferencesRepository(
     }
 }
 
-private class ImmediateIncidentService : IncidentService {
+class ImmediateIncidentService : IncidentService {
     override suspend fun getIncidents(): Result<List<Incident>> =
         Result.success(MockVanRakshakData.incidents)
 
@@ -101,15 +140,34 @@ private class ImmediateIncidentService : IncidentService {
         Result.success(MockVanRakshakData.incidents.firstOrNull { it.id == id })
 }
 
-private class ImmediateTaskService : TaskService {
+class ImmediateTaskService : TaskService {
+    private val tasks = MockVanRakshakData.tasks.toMutableList()
+
     override suspend fun getTasks(): Result<List<FieldTask>> =
-        Result.success(MockVanRakshakData.tasks)
+        Result.success(tasks.toList())
 
     override suspend fun getTaskById(id: String): Result<FieldTask?> =
-        Result.success(MockVanRakshakData.tasks.firstOrNull { it.id == id })
+        Result.success(tasks.firstOrNull { it.id == id })
+
+    override suspend fun updateTaskStatus(taskId: String, newStatus: TaskStatus): Result<FieldTask> {
+        val idx = tasks.indexOfFirst { it.id == taskId }
+        val current = tasks[idx]
+        val updated = current.copy(
+            status = newStatus,
+            timeline = current.timeline + TimelineEntry(
+                id = "TT-TEST",
+                title = "Status Updated (Demo): ${newStatus.label}",
+                description = "Test mock update",
+                timestampLabel = "Just now",
+                actorLabel = "Raghavendra Kumar (Demo)"
+            )
+        )
+        tasks[idx] = updated
+        return Result.success(updated)
+    }
 }
 
-private class ImmediateDashboardService : DashboardService {
+class ImmediateDashboardService : DashboardService {
     override suspend fun getStats(): Result<DashboardStats> =
         Result.success(MockVanRakshakData.dashboardStats)
 
@@ -126,12 +184,34 @@ private class ImmediateDashboardService : DashboardService {
         Result.success(MockVanRakshakData.demoPendingApprovals)
 }
 
-private class TestAppContainer(
-    override val preferencesRepository: PreferencesRepository
+class TestAppContainer(
+    override val preferencesRepository: PreferencesRepository,
+    override val authService: AuthService = MockAuthService(simulatedDelayMillis = 0L)
 ) : AppContainer {
     override val incidentService: IncidentService = ImmediateIncidentService()
     override val taskService: TaskService = ImmediateTaskService()
     override val dashboardService: DashboardService = ImmediateDashboardService()
+}
+
+fun authenticatedPrefs(
+    role: UserRole = UserRole.FOREST_OFFICER,
+    onboardingCompleted: Boolean = true
+): UserPreferences {
+    val user = when (role) {
+        UserRole.CITIZEN -> MockVanRakshakData.citizenDemoUser
+        UserRole.FOREST_OFFICER -> MockVanRakshakData.officerDemoUser
+        UserRole.ADMINISTRATOR -> MockVanRakshakData.adminDemoUser
+    }
+    val now = System.currentTimeMillis()
+    return UserPreferences(
+        onboardingCompleted = onboardingCompleted,
+        persistedUserId = user.id,
+        persistedActiveRole = user.role,
+        persistedOriginalUserId = user.id,
+        persistedRememberSession = true,
+        persistedIssuedAtMillis = now,
+        persistedExpiresAtMillis = now + AppConstants.SESSION_DURATION_MILLIS
+    )
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -142,7 +222,7 @@ class VanRakshakNavigationTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `onboarding skip transitions to dashboard and persists completion`() {
+    fun `onboarding skip transitions to login screen and persists completion`() {
         val prefs = FakePreferencesRepository(UserPreferences(onboardingCompleted = false))
         composeRule.setContent {
             VanRakshakApp(
@@ -155,13 +235,13 @@ class VanRakshakNavigationTest {
         composeRule.onNodeWithTag("onboarding_skip_button").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("dashboard_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("login_screen").assertIsDisplayed()
         assertTrue(prefs.current.onboardingCompleted)
     }
 
     @Test
-    fun `bottom navigation switches across all 5 destinations and opens details`() {
-        val prefs = FakePreferencesRepository(UserPreferences(onboardingCompleted = true))
+    fun `officer navigation switches across 5 destinations updates mock task and switches role`() {
+        val prefs = FakePreferencesRepository(authenticatedPrefs(UserRole.FOREST_OFFICER))
         composeRule.setContent {
             VanRakshakApp(
                 container = TestAppContainer(prefs),
@@ -208,7 +288,7 @@ class VanRakshakNavigationTest {
         composeRule.onNodeWithTag("map_screen").assertIsDisplayed()
         composeRule.onAllNodesWithText("MAP PREVIEW").onFirst().assertIsDisplayed()
 
-        // Tasks + Task Detail
+        // Tasks + Task Detail + Mock Status Update
         composeRule.onNodeWithTag("nav_tasks").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tasks_screen").assertIsDisplayed()
@@ -217,6 +297,11 @@ class VanRakshakNavigationTest {
         composeRule.onNodeWithTag("task_card_TASK-001").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("task_detail_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("task_detail_list")
+            .performScrollToNode(hasTestTag("task_status_option_in_progress"))
+        composeRule.onNodeWithTag("task_status_option_in_progress").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("task_status_feedback").assertIsDisplayed()
         composeRule.onNodeWithTag("task_detail_back_button").performClick()
         composeRule.waitForIdle()
 
@@ -228,7 +313,7 @@ class VanRakshakNavigationTest {
             .performScrollToNode(hasTestTag("role_option_citizen"))
         composeRule.onNodeWithTag("role_option_citizen").performClick()
         composeRule.waitForIdle()
-        assertEquals(DemoRole.CITIZEN, prefs.current.demoRole)
+        assertEquals(UserRole.CITIZEN, prefs.current.persistedActiveRole)
 
         composeRule.onNodeWithTag("profile_list")
             .performScrollToNode(hasTestTag("theme_mode_dark"))
@@ -239,7 +324,7 @@ class VanRakshakNavigationTest {
 
     @Test
     fun `reset onboarding clears flag and returns to onboarding`() {
-        val prefs = FakePreferencesRepository(UserPreferences(onboardingCompleted = true))
+        val prefs = FakePreferencesRepository(authenticatedPrefs(UserRole.FOREST_OFFICER))
         composeRule.setContent {
             VanRakshakApp(
                 container = TestAppContainer(prefs),

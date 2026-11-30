@@ -79,7 +79,7 @@ fun TasksScreen(
                     )
                     DemoDisclaimerBanner(
                         title = AppConstants.DEMO_DATA_LABEL,
-                        subtitle = "Task assignment and completion mutations are deferred to Phase 2."
+                        subtitle = "Forest Officers can test mock in-memory task status updates inside each task."
                     )
                 }
             }

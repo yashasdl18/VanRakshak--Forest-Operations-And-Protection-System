@@ -66,6 +66,7 @@ import com.example.ui.theme.VanRakshakThemeExtras
 fun IncidentDetailScreen(
     incidentId: String,
     incidentService: IncidentService,
+    canManageIncident: Boolean,
     onBack: () -> Unit
 ) {
     var uiState by remember { mutableStateOf<UiState<Incident?>>(UiState.Loading) }
@@ -131,6 +132,7 @@ fun IncidentDetailScreen(
                     } else {
                         IncidentDetailBody(
                             incident = incident,
+                            canManageIncident = canManageIncident,
                             onPhaseAction = { title, message ->
                                 phaseNoticeTitle = title
                                 phaseNoticeMessage = message
@@ -157,6 +159,7 @@ fun IncidentDetailScreen(
 @Composable
 private fun IncidentDetailBody(
     incident: Incident,
+    canManageIncident: Boolean,
     onPhaseAction: (String, String) -> Unit
 ) {
     val extras = VanRakshakThemeExtras.colors
@@ -170,7 +173,7 @@ private fun IncidentDetailBody(
         item {
             DemoDisclaimerBanner(
                 title = AppConstants.DEMO_DATA_LABEL,
-                subtitle = "Case actions and evidence upload are previewed for Phase 1 only."
+                subtitle = "Incident workflow mutations and evidence upload are planned for Phase 3."
             )
         }
 
@@ -356,48 +359,50 @@ private fun IncidentDetailBody(
             }
         }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        onPhaseAction(
-                            "Status Updates Unavailable in Phase 1",
-                            "Case status workflows and audit logs are scheduled for Phase 2/3 once backend case management is connected."
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
+        if (canManageIncident) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Update,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Update Status")
-                }
-                OutlinedButton(
-                    onClick = {
-                        onPhaseAction(
-                            "Officer Assignment Unavailable in Phase 1",
-                            "Live officer dispatch and role-verified case assignment will be introduced in a future phase."
+                    OutlinedButton(
+                        onClick = {
+                            onPhaseAction(
+                                "Case Workflow Planned for Phase 3",
+                                "Live incident status workflows and audit logs will be enabled once backend persistence is connected in Phase 3."
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Update,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
                         )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AssignmentInd,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Assign Officer")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Update Status")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onPhaseAction(
+                                "Officer Dispatch Planned for Phase 3",
+                                "Live officer dispatch and case reassignment will be introduced in a future phase."
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AssignmentInd,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Assign Officer")
+                    }
                 }
             }
         }

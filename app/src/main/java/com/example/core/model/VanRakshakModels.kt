@@ -6,38 +6,102 @@ sealed interface UiState<out T> {
     data class Error(val message: String) : UiState<Nothing>
 }
 
-enum class DemoRole(
+enum class UserRole(
     val displayName: String,
-    val demoPersonName: String,
-    val demoTitle: String,
-    val demoDepartment: String,
-    val demoEmployeeId: String,
+    val dashboardTitle: String,
     val summary: String
 ) {
     CITIZEN(
         displayName = "Citizen",
-        demoPersonName = "Ananya Deshmukh",
-        demoTitle = "Community Contributor (Demo)",
-        demoDepartment = "Public Conservation Partner Preview",
-        demoEmployeeId = "DEMO-CIT-108",
-        summary = "Preview citizen reporting, wildlife advisories, and report tracking."
+        dashboardTitle = "Citizen Portal",
+        summary = "Report forest incidents, track your submissions, and view public safety advisories."
     ),
     FOREST_OFFICER(
         displayName = "Forest Officer",
-        demoPersonName = "Rohan Kulkarni",
-        demoTitle = "Beat Guard Officer (Demo)",
-        demoDepartment = "North Range Field Operations (Demo)",
-        demoEmployeeId = "DEMO-FO-204",
-        summary = "Preview assigned incidents, field inspections, and patrol task workflows."
+        dashboardTitle = "Officer Dashboard",
+        summary = "Manage assigned incidents, field tasks, operations map, and inspection workflows."
     ),
     ADMINISTRATOR(
-        displayName = "Department Administrator",
-        demoPersonName = "Meera Nair",
-        demoTitle = "Range Operations Coordinator (Demo)",
-        demoDepartment = "Forest Protection Command (Demo)",
-        demoEmployeeId = "DEMO-ADM-012",
-        summary = "Preview division statistics, officer roster overview, and pending approvals."
+        displayName = "Administrator",
+        dashboardTitle = "Admin Command",
+        summary = "Monitor division operations, demo user accounts, analytics previews, and system settings."
     )
+}
+
+enum class AccountStatus(val label: String) {
+    ACTIVE("Active (Demo)"),
+    DEMO_ONLY("Demo Account")
+}
+
+data class DemoUser(
+    val id: String,
+    val username: String,
+    val fullName: String,
+    val initials: String,
+    val role: UserRole,
+    val designation: String?,
+    val department: String,
+    val accountType: String = "DEMO",
+    val accountStatus: AccountStatus = AccountStatus.ACTIVE
+)
+
+data class AuthSession(
+    val userId: String,
+    val activeRole: UserRole,
+    val originalUserId: String,
+    val rememberSession: Boolean,
+    val issuedAtEpochMillis: Long,
+    val expiresAtEpochMillis: Long
+) {
+    fun isExpired(nowMillis: Long = System.currentTimeMillis()): Boolean =
+        nowMillis >= expiresAtEpochMillis
+
+    val isRoleSwitched: Boolean
+        get() = userId != originalUserId || activeRole != roleForUserId(originalUserId)
+
+    private fun roleForUserId(id: String): UserRole = when (id) {
+        "USR-CIT-001" -> UserRole.CITIZEN
+        "USR-OFF-001" -> UserRole.FOREST_OFFICER
+        "USR-ADM-001" -> UserRole.ADMINISTRATOR
+        else -> activeRole
+    }
+}
+
+sealed interface SessionState {
+    data object Unauthenticated : SessionState
+    data class Expired(val lastUsername: String? = null) : SessionState
+    data class Authenticated(
+        val user: DemoUser,
+        val originalUser: DemoUser,
+        val session: AuthSession
+    ) : SessionState {
+        val effectiveRole: UserRole get() = session.activeRole
+        val isRoleSwitched: Boolean
+            get() = session.activeRole != originalUser.role
+    }
+}
+
+enum class Permission {
+    VIEW_CITIZEN_DASHBOARD,
+    SUBMIT_INCIDENT_REPORT_PREVIEW,
+    VIEW_OWN_REPORTS,
+    VIEW_PUBLIC_INCIDENTS,
+    VIEW_OFFICER_DASHBOARD,
+    VIEW_ASSIGNED_INCIDENTS,
+    VIEW_ALL_INCIDENTS,
+    VIEW_INCIDENT_DETAILS,
+    VIEW_FIELD_TASKS,
+    UPDATE_TASK_STATUS_MOCK,
+    VIEW_OPERATIONS_MAP,
+    VIEW_INSPECTION_INTERFACES,
+    VIEW_ADMIN_DASHBOARD,
+    VIEW_OPERATIONS_OVERVIEW,
+    VIEW_USER_MANAGEMENT,
+    VIEW_ANALYTICS_PLACEHOLDER,
+    ACCESS_SYSTEM_SETTINGS,
+    MANAGE_DEMO_SETTINGS,
+    VIEW_NOTIFICATIONS,
+    EDIT_OWN_PROFILE
 }
 
 enum class ThemeMode(val label: String) {
@@ -93,7 +157,9 @@ data class Incident(
     val reportedAt: String,
     val reportedEpochMillis: Long,
     val reporterType: String,
+    val reporterUserId: String,
     val assignedOfficer: String,
+    val isPublicVisible: Boolean,
     val evidencePlaceholderNote: String,
     val timeline: List<TimelineEntry>
 )
@@ -133,6 +199,11 @@ data class AppNotification(
     val type: NotificationType,
     val createdAt: String,
     val read: Boolean,
+    val targetRoles: Set<UserRole> = setOf(
+        UserRole.CITIZEN,
+        UserRole.FOREST_OFFICER,
+        UserRole.ADMINISTRATOR
+    ),
     val targetIncidentId: String? = null,
     val targetTaskId: String? = null
 )
@@ -186,9 +257,15 @@ data class DemoPendingApproval(
 
 data class UserPreferences(
     val onboardingCompleted: Boolean = false,
-    val demoRole: DemoRole = DemoRole.FOREST_OFFICER,
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val notificationsEnabled: Boolean = true,
     val readNotificationIds: Set<String> = emptySet(),
+    val customDisplayNames: Map<String, String> = emptyMap(),
+    val persistedUserId: String? = null,
+    val persistedActiveRole: UserRole? = null,
+    val persistedOriginalUserId: String? = null,
+    val persistedRememberSession: Boolean = true,
+    val persistedIssuedAtMillis: Long = 0L,
+    val persistedExpiresAtMillis: Long = 0L,
     val storageErrorMessage: String? = null
 )

@@ -1,11 +1,13 @@
 package com.example.core.data.mock
 
+import com.example.core.model.AccountStatus
 import com.example.core.model.ActivityItem
 import com.example.core.model.ActivityType
 import com.example.core.model.AppNotification
 import com.example.core.model.DashboardStats
 import com.example.core.model.DemoOfficerOverview
 import com.example.core.model.DemoPendingApproval
+import com.example.core.model.DemoUser
 import com.example.core.model.FieldTask
 import com.example.core.model.Incident
 import com.example.core.model.IncidentCategory
@@ -15,8 +17,90 @@ import com.example.core.model.NotificationType
 import com.example.core.model.Priority
 import com.example.core.model.TaskStatus
 import com.example.core.model.TimelineEntry
+import com.example.core.model.UserRole
 
 object MockVanRakshakData {
+
+    val citizenDemoUser = DemoUser(
+        id = "USR-CIT-001",
+        username = "citizen",
+        fullName = "Ananya Rao",
+        initials = "AR",
+        role = UserRole.CITIZEN,
+        designation = null,
+        department = "Community Forest Stewardship",
+        accountType = "DEMO",
+        accountStatus = AccountStatus.ACTIVE
+    )
+
+    val officerDemoUser = DemoUser(
+        id = "USR-OFF-001",
+        username = "officer",
+        fullName = "Raghavendra Kumar",
+        initials = "RK",
+        role = UserRole.FOREST_OFFICER,
+        designation = "Forest Range Officer",
+        department = "Western Range Operations (Demo)",
+        accountType = "DEMO",
+        accountStatus = AccountStatus.ACTIVE
+    )
+
+    val adminDemoUser = DemoUser(
+        id = "USR-ADM-001",
+        username = "admin",
+        fullName = "System Administrator",
+        initials = "SA",
+        role = UserRole.ADMINISTRATOR,
+        designation = "Operations Administrator",
+        department = "VanRakshak Division Command (Demo)",
+        accountType = "DEMO",
+        accountStatus = AccountStatus.ACTIVE
+    )
+
+    val primaryAuthDemoUsers: List<DemoUser> = listOf(
+        citizenDemoUser,
+        officerDemoUser,
+        adminDemoUser
+    )
+
+    val demoUsersDirectory: List<DemoUser> = listOf(
+        citizenDemoUser,
+        officerDemoUser,
+        adminDemoUser,
+        DemoUser(
+            id = "USR-CIT-002",
+            username = "citizen.mohan",
+            fullName = "Mohan Verma",
+            initials = "MV",
+            role = UserRole.CITIZEN,
+            designation = null,
+            department = "Community Forest Stewardship",
+            accountType = "DEMO",
+            accountStatus = AccountStatus.DEMO_ONLY
+        ),
+        DemoUser(
+            id = "USR-OFF-002",
+            username = "officer.patil",
+            fullName = "Sneha Patil",
+            initials = "SP",
+            role = UserRole.FOREST_OFFICER,
+            designation = "Beat Guard Officer",
+            department = "Zone A Timber Ridge (Demo)",
+            accountType = "DEMO",
+            accountStatus = AccountStatus.DEMO_ONLY
+        ),
+        DemoUser(
+            id = "USR-OFF-003",
+            username = "officer.deshpande",
+            fullName = "Nikhil Deshpande",
+            initials = "ND",
+            role = UserRole.FOREST_OFFICER,
+            designation = "Survey Beat Officer",
+            department = "Zone D Perimeter Buffer (Demo)",
+            accountType = "DEMO",
+            accountStatus = AccountStatus.DEMO_ONLY
+        )
+    )
 
     val mapZones: List<MapZone> = listOf(
         MapZone(
@@ -72,8 +156,10 @@ object MockVanRakshakData {
             reportedAt = "Today, 08:15 AM",
             reportedEpochMillis = 1_764_404_100_000L,
             reporterType = "Watchtower Observer (Demo)",
-            assignedOfficer = "Officer R. Kulkarni (Demo)",
-            evidencePlaceholderNote = "Phase 1 placeholder: Geo-tagged field photos and thermal attachments will be supported in Phase 2/3.",
+            reporterUserId = "USR-OFF-002",
+            assignedOfficer = "Raghavendra Kumar (Demo)",
+            isPublicVisible = true,
+            evidencePlaceholderNote = "Demo placeholder: Geo-tagged field photos and thermal attachments will be supported in Phase 3.",
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-301",
@@ -94,7 +180,7 @@ object MockVanRakshakData {
                     title = "Under Investigation",
                     description = "Demo inspection task TASK-001 created for ground verification.",
                     timestampLabel = "Today, 08:30 AM",
-                    actorLabel = "Officer R. Kulkarni (Demo)"
+                    actorLabel = "Raghavendra Kumar (Demo)"
                 )
             )
         ),
@@ -112,8 +198,10 @@ object MockVanRakshakData {
             reportedAt = "Today, 06:50 AM",
             reportedEpochMillis = 1_764_399_000_000L,
             reporterType = "Beat Patrol Log (Demo)",
-            assignedOfficer = "Officer S. Patil (Demo)",
-            evidencePlaceholderNote = "Phase 1 placeholder: Stump measurements and photo evidence capture planned for a future phase.",
+            reporterUserId = "USR-OFF-002",
+            assignedOfficer = "Raghavendra Kumar (Demo)",
+            isPublicVisible = false,
+            evidencePlaceholderNote = "Demo placeholder: Stump measurements and photo evidence capture planned for Phase 3.",
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-101",
@@ -145,15 +233,17 @@ object MockVanRakshakData {
             reportedAt = "Yesterday, 05:40 PM",
             reportedEpochMillis = 1_764_351_600_000L,
             reporterType = "Citizen Report (Demo)",
-            assignedOfficer = "Officer R. Kulkarni (Demo)",
-            evidencePlaceholderNote = "Phase 1 placeholder: Wildlife track photos and advisory alerts planned for future phases.",
+            reporterUserId = "USR-CIT-001",
+            assignedOfficer = "Raghavendra Kumar (Demo)",
+            isPublicVisible = true,
+            evidencePlaceholderNote = "Demo placeholder: Wildlife track photos and advisory alerts planned for future phases.",
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-201",
                     title = "Citizen Report Logged",
-                    description = "Community member submitted sighting near river crossing.",
+                    description = "Community member Ananya Rao submitted sighting near river crossing.",
                     timestampLabel = "Yesterday, 05:40 PM",
-                    actorLabel = "Citizen Portal (Demo)"
+                    actorLabel = "Ananya Rao (Demo)"
                 ),
                 TimelineEntry(
                     id = "TL-202",
@@ -178,8 +268,10 @@ object MockVanRakshakData {
             reportedAt = "Yesterday, 02:10 PM",
             reportedEpochMillis = 1_764_339_000_000L,
             reporterType = "Survey Assistant (Demo)",
-            assignedOfficer = "Officer N. Deshpande (Demo)",
-            evidencePlaceholderNote = "Phase 1 placeholder: Boundary survey sketch & pillar geotag planned for a future phase.",
+            reporterUserId = "USR-OFF-003",
+            assignedOfficer = "Nikhil Deshpande (Demo)",
+            isPublicVisible = false,
+            evidencePlaceholderNote = "Demo placeholder: Boundary survey sketch & pillar geotag planned for a future phase.",
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-401",
@@ -211,8 +303,10 @@ object MockVanRakshakData {
             reportedAt = "2 days ago, 09:25 AM",
             reportedEpochMillis = 1_764_235_500_000L,
             reporterType = "Anti-Poaching Sweep (Demo)",
-            assignedOfficer = "Officer K. Rathod (Demo)",
-            evidencePlaceholderNote = "Phase 1 placeholder: Seizure inventory and evidence log planned for Phase 2/3.",
+            reporterUserId = "USR-OFF-001",
+            assignedOfficer = "Raghavendra Kumar (Demo)",
+            isPublicVisible = false,
+            evidencePlaceholderNote = "Demo placeholder: Seizure inventory and evidence log planned for Phase 3.",
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-501",
@@ -244,8 +338,10 @@ object MockVanRakshakData {
             reportedAt = "3 days ago, 11:00 AM",
             reportedEpochMillis = 1_764_154_800_000L,
             reporterType = "Beat Patrol Log (Demo)",
-            assignedOfficer = "Officer S. Patil (Demo)",
-            evidencePlaceholderNote = "Phase 1 placeholder: Clearance verification photo planned for future phases.",
+            reporterUserId = "USR-OFF-002",
+            assignedOfficer = "Sneha Patil (Demo)",
+            isPublicVisible = false,
+            evidencePlaceholderNote = "Demo placeholder: Clearance verification photo planned for future phases.",
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-601",
@@ -259,7 +355,7 @@ object MockVanRakshakData {
                     title = "Resolved",
                     description = "Track cleared and culvert reopened for routine patrol.",
                     timestampLabel = "2 days ago, 04:30 PM",
-                    actorLabel = "Officer S. Patil (Demo)"
+                    actorLabel = "Sneha Patil (Demo)"
                 )
             )
         ),
@@ -277,22 +373,24 @@ object MockVanRakshakData {
             reportedAt = "4 days ago, 03:45 PM",
             reportedEpochMillis = 1_764_085_500_000L,
             reporterType = "Citizen Report (Demo)",
-            assignedOfficer = "Officer R. Kulkarni (Demo)",
-            evidencePlaceholderNote = "Phase 1 placeholder: Post-containment inspection record.",
+            reporterUserId = "USR-CIT-001",
+            assignedOfficer = "Raghavendra Kumar (Demo)",
+            isPublicVisible = true,
+            evidencePlaceholderNote = "Demo placeholder: Post-containment inspection record.",
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-701",
                     title = "Submitted",
-                    description = "Roadside smoke reported by passing commuter.",
+                    description = "Roadside smoke reported by Ananya Rao.",
                     timestampLabel = "4 days ago, 03:45 PM",
-                    actorLabel = "Citizen Portal (Demo)"
+                    actorLabel = "Ananya Rao (Demo)"
                 ),
                 TimelineEntry(
                     id = "TL-702",
                     title = "Resolved",
                     description = "Fireline beat team extinguished embers and confirmed cooling.",
                     timestampLabel = "4 days ago, 05:10 PM",
-                    actorLabel = "Officer R. Kulkarni (Demo)"
+                    actorLabel = "Raghavendra Kumar (Demo)"
                 )
             )
         ),
@@ -310,22 +408,24 @@ object MockVanRakshakData {
             reportedAt = "5 days ago, 10:20 PM",
             reportedEpochMillis = 1_764_022_800_000L,
             reporterType = "Citizen Report (Demo)",
-            assignedOfficer = "Officer N. Deshpande (Demo)",
-            evidencePlaceholderNote = "Phase 1 placeholder: Gate log cross-reference record.",
+            reporterUserId = "USR-CIT-001",
+            assignedOfficer = "Nikhil Deshpande (Demo)",
+            isPublicVisible = false,
+            evidencePlaceholderNote = "Demo placeholder: Gate log cross-reference record.",
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-801",
                     title = "Submitted",
                     description = "Report received for night movement near gate.",
                     timestampLabel = "5 days ago, 10:20 PM",
-                    actorLabel = "Citizen Portal (Demo)"
+                    actorLabel = "Ananya Rao (Demo)"
                 ),
                 TimelineEntry(
                     id = "TL-802",
                     title = "Closed / Not Violation",
                     description = "Verified as authorized emergency utility maintenance.",
                     timestampLabel = "5 days ago, 11:05 PM",
-                    actorLabel = "Officer N. Deshpande (Demo)"
+                    actorLabel = "Nikhil Deshpande (Demo)"
                 )
             )
         )
@@ -339,7 +439,7 @@ object MockVanRakshakData {
             priority = Priority.CRITICAL,
             status = TaskStatus.PENDING,
             locationName = "Forest Zone C",
-            assignedOfficer = "Officer R. Kulkarni (Demo)",
+            assignedOfficer = "Raghavendra Kumar (Demo)",
             dueDate = "Today, 11:00 AM",
             relatedIncidentId = "VR-2026-003",
             timeline = listOf(
@@ -353,9 +453,9 @@ object MockVanRakshakData {
                 TimelineEntry(
                     id = "TT-102",
                     title = "Pending Dispatch",
-                    description = "Field inspection status tracking will be interactive in Phase 2.",
+                    description = "Demo status can be updated in-memory by Forest Officer.",
                     timestampLabel = "Today, 08:30 AM",
-                    actorLabel = "Officer R. Kulkarni (Demo)"
+                    actorLabel = "Raghavendra Kumar (Demo)"
                 )
             )
         ),
@@ -366,7 +466,7 @@ object MockVanRakshakData {
             priority = Priority.HIGH,
             status = TaskStatus.IN_PROGRESS,
             locationName = "Forest Zone B",
-            assignedOfficer = "Officer R. Kulkarni (Demo)",
+            assignedOfficer = "Raghavendra Kumar (Demo)",
             dueDate = "Today, 04:00 PM",
             relatedIncidentId = "VR-2026-002",
             timeline = listOf(
@@ -382,7 +482,7 @@ object MockVanRakshakData {
                     title = "In Progress",
                     description = "Field team inspecting trail markers along river bend.",
                     timestampLabel = "Today, 07:45 AM",
-                    actorLabel = "Officer R. Kulkarni (Demo)"
+                    actorLabel = "Raghavendra Kumar (Demo)"
                 )
             )
         ),
@@ -393,7 +493,7 @@ object MockVanRakshakData {
             priority = Priority.MEDIUM,
             status = TaskStatus.ASSIGNED,
             locationName = "Forest Zone D",
-            assignedOfficer = "Officer N. Deshpande (Demo)",
+            assignedOfficer = "Nikhil Deshpande (Demo)",
             dueDate = "Tomorrow, 10:30 AM",
             relatedIncidentId = "VR-2026-004",
             timeline = listOf(
@@ -413,7 +513,7 @@ object MockVanRakshakData {
             priority = Priority.LOW,
             status = TaskStatus.COMPLETED,
             locationName = "Forest Zone A",
-            assignedOfficer = "Officer S. Patil (Demo)",
+            assignedOfficer = "Sneha Patil (Demo)",
             dueDate = "Yesterday, 06:00 PM",
             relatedIncidentId = "VR-2026-006",
             timeline = listOf(
@@ -429,7 +529,7 @@ object MockVanRakshakData {
                     title = "Completed",
                     description = "Demo patrol log archived for review.",
                     timestampLabel = "Yesterday, 05:20 PM",
-                    actorLabel = "Officer S. Patil (Demo)"
+                    actorLabel = "Sneha Patil (Demo)"
                 )
             )
         ),
@@ -440,7 +540,7 @@ object MockVanRakshakData {
             priority = Priority.HIGH,
             status = TaskStatus.PENDING,
             locationName = "Forest Zone B",
-            assignedOfficer = "Officer K. Rathod (Demo)",
+            assignedOfficer = "Raghavendra Kumar (Demo)",
             dueDate = "Tomorrow, 07:00 AM",
             relatedIncidentId = "VR-2026-005",
             timeline = listOf(
@@ -458,20 +558,22 @@ object MockVanRakshakData {
     val notifications: List<AppNotification> = listOf(
         AppNotification(
             id = "NOTIF-001",
-            title = "Critical forest fire report received",
-            message = "Demo alert: Smoke sighting VR-2026-003 logged in Forest Zone C.",
+            title = "Critical forest fire safety alert",
+            message = "Demo alert: Smoke sighting VR-2026-003 logged in Forest Zone C. Stay clear of southern fireline.",
             type = NotificationType.CRITICAL_ALERT,
             createdAt = "25m ago",
             read = false,
+            targetRoles = setOf(UserRole.CITIZEN, UserRole.FOREST_OFFICER, UserRole.ADMINISTRATOR),
             targetIncidentId = "VR-2026-003"
         ),
         AppNotification(
             id = "NOTIF-002",
-            title = "New incident received",
-            message = "Demo notice: Suspected illegal logging VR-2026-001 logged in Forest Zone A.",
+            title = "Assigned incident requires field check",
+            message = "Demo notice: Suspected illegal logging VR-2026-001 assigned for Zone A timber sweep.",
             type = NotificationType.INCIDENT_RECEIVED,
             createdAt = "1h ago",
             read = false,
+            targetRoles = setOf(UserRole.FOREST_OFFICER, UserRole.ADMINISTRATOR),
             targetIncidentId = "VR-2026-001"
         ),
         AppNotification(
@@ -481,6 +583,7 @@ object MockVanRakshakData {
             type = NotificationType.INSPECTION_SCHEDULED,
             createdAt = "3h ago",
             read = false,
+            targetRoles = setOf(UserRole.FOREST_OFFICER, UserRole.ADMINISTRATOR),
             targetTaskId = "TASK-003"
         ),
         AppNotification(
@@ -490,16 +593,18 @@ object MockVanRakshakData {
             type = NotificationType.TASK_DUE,
             createdAt = "Yesterday",
             read = true,
+            targetRoles = setOf(UserRole.FOREST_OFFICER),
             targetTaskId = "TASK-005"
         ),
         AppNotification(
             id = "NOTIF-005",
-            title = "Case status updated",
-            message = "Demo update: Patrol track culvert report VR-2026-006 marked Resolved.",
+            title = "Your submitted report updated",
+            message = "Demo update: Your brush fire report VR-2026-007 was contained and marked Resolved.",
             type = NotificationType.STATUS_UPDATED,
             createdAt = "2 days ago",
-            read = true,
-            targetIncidentId = "VR-2026-006"
+            read = false,
+            targetRoles = setOf(UserRole.CITIZEN, UserRole.ADMINISTRATOR),
+            targetIncidentId = "VR-2026-007"
         )
     )
 
@@ -515,7 +620,7 @@ object MockVanRakshakData {
             id = "ACT-002",
             activityType = ActivityType.CASE_ASSIGNED,
             title = "A case was assigned (Demo)",
-            description = "VR-2026-001 assigned to Officer S. Patil for timber ridge check.",
+            description = "VR-2026-001 assigned to Raghavendra Kumar for timber ridge check.",
             timestamp = "Today, 07:15 AM"
         ),
         ActivityItem(
@@ -542,14 +647,13 @@ object MockVanRakshakData {
     )
 
     val demoOfficers: List<DemoOfficerOverview> = listOf(
-        DemoOfficerOverview("OFF-01", "Rohan Kulkarni (Demo)", "Forest Zone B / C", 2, "On Field Duty"),
+        DemoOfficerOverview("OFF-01", "Raghavendra Kumar (Demo)", "Forest Zone B / C", 3, "On Field Duty"),
         DemoOfficerOverview("OFF-02", "Sneha Patil (Demo)", "Forest Zone A", 1, "Patrol Complete"),
-        DemoOfficerOverview("OFF-03", "Nikhil Deshpande (Demo)", "Forest Zone D", 1, "Scheduled"),
-        DemoOfficerOverview("OFF-04", "Kiran Rathod (Demo)", "Forest Zone B", 1, "Standby")
+        DemoOfficerOverview("OFF-03", "Nikhil Deshpande (Demo)", "Forest Zone D", 1, "Scheduled")
     )
 
     val demoPendingApprovals: List<DemoPendingApproval> = listOf(
-        DemoPendingApproval("APR-101", "Zone C Fireline Advisory (Demo)", "Forest Zone C", "R. Kulkarni"),
+        DemoPendingApproval("APR-101", "Zone C Fireline Advisory (Demo)", "Forest Zone C", "R. Kumar"),
         DemoPendingApproval("APR-102", "Zone D Boundary Survey Closure (Demo)", "Forest Zone D", "N. Deshpande")
     )
 }

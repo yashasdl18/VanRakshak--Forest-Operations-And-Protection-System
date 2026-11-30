@@ -58,6 +58,7 @@ import com.example.ui.theme.VanRakshakThemeExtras
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
+    activeRole: com.example.core.model.UserRole,
     readNotificationIds: Set<String>,
     onBack: () -> Unit,
     onMarkRead: (String) -> Unit,
@@ -65,10 +66,12 @@ fun NotificationsScreen(
     onOpenIncident: (String) -> Unit,
     onOpenTask: (String) -> Unit
 ) {
-    val notifications = remember(readNotificationIds) {
-        MockVanRakshakData.notifications.map { item ->
-            item.copy(read = item.read || readNotificationIds.contains(item.id))
-        }
+    val notifications = remember(activeRole, readNotificationIds) {
+        com.example.core.service.PermissionService
+            .visibleNotificationsFor(MockVanRakshakData.notifications, activeRole)
+            .map { item ->
+                item.copy(read = item.read || readNotificationIds.contains(item.id))
+            }
     }
     val unreadCount = notifications.count { !it.read }
 
@@ -123,8 +126,8 @@ fun NotificationsScreen(
             ) {
                 item {
                     DemoDisclaimerBanner(
-                        title = AppConstants.DEMO_DATA_LABEL,
-                        subtitle = "Local demonstration notification center ($unreadCount unread). Real push alerts are planned for a future phase."
+                        title = "${activeRole.displayName} Demo Alerts ($unreadCount unread)",
+                        subtitle = "${AppConstants.DEMO_DATA_LABEL} Real push alerts are planned for a future phase."
                     )
                 }
 

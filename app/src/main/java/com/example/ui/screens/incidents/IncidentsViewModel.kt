@@ -8,7 +8,9 @@ import com.example.core.model.IncidentCategory
 import com.example.core.model.IncidentStatus
 import com.example.core.model.Priority
 import com.example.core.model.UiState
+import com.example.core.model.UserRole
 import com.example.core.service.IncidentService
+import com.example.core.service.PermissionService
 import com.example.core.util.IncidentFilter
 import com.example.core.util.filterIncidents
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,17 +33,31 @@ class IncidentsViewModel(
 
     private val _sourceState = MutableStateFlow<UiState<List<Incident>>>(UiState.Loading)
     private val _filter = MutableStateFlow(IncidentFilter())
+    private val _roleContext = MutableStateFlow<Pair<UserRole?, String>>(null to "")
     val filter: StateFlow<IncidentFilter> = _filter.asStateFlow()
 
-    val uiState: StateFlow<UiState<IncidentsUiModel>> = combine(_sourceState, _filter) { source, currentFilter ->
+    val uiState: StateFlow<UiState<IncidentsUiModel>> = combine(
+        _sourceState,
+        _filter,
+        _roleContext
+    ) { source, currentFilter, roleContext ->
         when (source) {
             is UiState.Loading -> UiState.Loading
             is UiState.Error -> UiState.Error(source.message)
             is UiState.Success -> {
-                val filtered = filterIncidents(source.data, currentFilter)
+                val scoped = if (roleContext.first != null) {
+                    PermissionService.visibleIncidentsFor(
+                        incidents = source.data,
+                        role = roleContext.first,
+                        userId = roleContext.second
+                    )
+                } else {
+                    source.data
+                }
+                val filtered = filterIncidents(scoped, currentFilter)
                 UiState.Success(
                     IncidentsUiModel(
-                        allCount = source.data.size,
+                        allCount = scoped.size,
                         filtered = filtered,
                         filter = currentFilter
                     )
@@ -56,6 +72,12 @@ class IncidentsViewModel(
 
     init {
         loadIncidents()
+    }
+
+    fun setRoleContext(role: UserRole, userId: String) {
+        if (_roleContext.value.first != role || _roleContext.value.second != userId) {
+            _roleContext.value = role to userId
+        }
     }
 
     fun loadIncidents() {

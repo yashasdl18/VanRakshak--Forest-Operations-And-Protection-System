@@ -49,11 +49,31 @@ import com.example.ui.screens.dashboard.IncidentSummaryCard
 @Composable
 fun IncidentsScreen(
     viewModel: IncidentsViewModel,
+    activeRole: com.example.core.model.UserRole,
+    userId: String,
     onIncidentClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    androidx.compose.runtime.LaunchedEffect(activeRole, userId) {
+        viewModel.setRoleContext(activeRole, userId)
+    }
+
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+
+    val screenTitle = when (activeRole) {
+        com.example.core.model.UserRole.CITIZEN -> "My Reports & Public Alerts"
+        com.example.core.model.UserRole.FOREST_OFFICER -> "Assigned & Active Incidents"
+        com.example.core.model.UserRole.ADMINISTRATOR -> "System Incidents Directory"
+    }
+    val scopeNote = when (activeRole) {
+        com.example.core.model.UserRole.CITIZEN ->
+            "Scoped to your submitted demo reports and public forest advisories."
+        com.example.core.model.UserRole.FOREST_OFFICER ->
+            "Scoped to incidents assigned to your range and public alerts."
+        com.example.core.model.UserRole.ADMINISTRATOR ->
+            "Administrator view: showing all division demonstration incidents."
+    }
 
     Box(
         modifier = modifier
@@ -72,11 +92,14 @@ fun IncidentsScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Incidents Directory",
+                        text = screenTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    DemoDisclaimerBanner(title = AppConstants.DEMO_DATA_LABEL)
+                    DemoDisclaimerBanner(
+                        title = AppConstants.DEMO_DATA_LABEL,
+                        subtitle = scopeNote
+                    )
                 }
             }
 

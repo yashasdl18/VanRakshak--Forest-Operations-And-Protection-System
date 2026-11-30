@@ -9,6 +9,8 @@ import com.example.core.model.DemoPendingApproval
 import com.example.core.model.FieldTask
 import com.example.core.model.Incident
 import com.example.core.model.MapZone
+import com.example.core.model.TaskStatus
+import com.example.core.model.TimelineEntry
 import kotlinx.coroutines.delay
 
 interface IncidentService {
@@ -19,6 +21,7 @@ interface IncidentService {
 interface TaskService {
     suspend fun getTasks(): Result<List<FieldTask>>
     suspend fun getTaskById(id: String): Result<FieldTask?>
+    suspend fun updateTaskStatus(taskId: String, newStatus: TaskStatus): Result<FieldTask>
 }
 
 interface NotificationService {
@@ -46,15 +49,35 @@ class MockIncidentService : IncidentService {
 }
 
 class MockTaskService : TaskService {
+    private val mutableTasks: MutableList<FieldTask> = MockVanRakshakData.tasks.toMutableList()
+
     override suspend fun getTasks(): Result<List<FieldTask>> = runCatching {
         delay(100)
-        MockVanRakshakData.tasks
+        mutableTasks.toList()
     }
 
     override suspend fun getTaskById(id: String): Result<FieldTask?> = runCatching {
         delay(60)
-        MockVanRakshakData.tasks.firstOrNull { it.id == id }
+        mutableTasks.firstOrNull { it.id == id }
     }
+
+    override suspend fun updateTaskStatus(taskId: String, newStatus: TaskStatus): Result<FieldTask> =
+        runCatching {
+            delay(80)
+            val index = mutableTasks.indexOfFirst { it.id == taskId }
+            require(index >= 0) { "Demo task $taskId not found." }
+            val current = mutableTasks[index]
+            val updatedTimeline = current.timeline + TimelineEntry(
+                id = "TT-MOCK-${current.timeline.size + 1}",
+                title = "Status Updated (Demo): ${newStatus.label}",
+                description = "In-memory demonstration status update applied by Forest Officer.",
+                timestampLabel = "Just now",
+                actorLabel = "Raghavendra Kumar (Demo)"
+            )
+            val updated = current.copy(status = newStatus, timeline = updatedTimeline)
+            mutableTasks[index] = updated
+            updated
+        }
 }
 
 class MockNotificationService : NotificationService {

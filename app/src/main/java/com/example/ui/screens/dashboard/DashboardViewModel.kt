@@ -7,9 +7,11 @@ import com.example.core.model.ActivityItem
 import com.example.core.model.DashboardStats
 import com.example.core.model.DemoOfficerOverview
 import com.example.core.model.DemoPendingApproval
+import com.example.core.model.DemoUser
 import com.example.core.model.FieldTask
 import com.example.core.model.Incident
 import com.example.core.model.UiState
+import com.example.core.service.AuthService
 import com.example.core.service.DashboardService
 import com.example.core.service.IncidentService
 import com.example.core.service.TaskService
@@ -20,17 +22,19 @@ import kotlinx.coroutines.launch
 
 data class DashboardContent(
     val stats: DashboardStats,
-    val recentIncidents: List<Incident>,
+    val allIncidents: List<Incident>,
     val tasks: List<FieldTask>,
     val activities: List<ActivityItem>,
     val demoOfficers: List<DemoOfficerOverview>,
-    val demoApprovals: List<DemoPendingApproval>
+    val demoApprovals: List<DemoPendingApproval>,
+    val demoUserDirectory: List<DemoUser>
 )
 
 class DashboardViewModel(
     private val dashboardService: DashboardService,
     private val incidentService: IncidentService,
-    private val taskService: TaskService
+    private val taskService: TaskService,
+    private val authService: AuthService
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<UiState<DashboardContent>>(UiState.Loading)
@@ -57,15 +61,15 @@ class DashboardViewModel(
             ) {
                 val sortedIncidents = (incidentsResult.getOrNull() ?: emptyList())
                     .sortedByDescending { it.reportedEpochMillis }
-                    .take(4)
                 _uiState.value = UiState.Success(
                     DashboardContent(
                         stats = statsResult.getOrThrow(),
-                        recentIncidents = sortedIncidents,
+                        allIncidents = sortedIncidents,
                         tasks = tasksResult.getOrNull() ?: emptyList(),
                         activities = activityResult.getOrNull() ?: emptyList(),
                         demoOfficers = officersResult.getOrNull() ?: emptyList(),
-                        demoApprovals = approvalsResult.getOrNull() ?: emptyList()
+                        demoApprovals = approvalsResult.getOrNull() ?: emptyList(),
+                        demoUserDirectory = authService.getDemoUserDirectory()
                     )
                 )
             } else {
@@ -79,11 +83,17 @@ class DashboardViewModel(
     class Factory(
         private val dashboardService: DashboardService,
         private val incidentService: IncidentService,
-        private val taskService: TaskService
+        private val taskService: TaskService,
+        private val authService: AuthService
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return DashboardViewModel(dashboardService, incidentService, taskService) as T
+            return DashboardViewModel(
+                dashboardService = dashboardService,
+                incidentService = incidentService,
+                taskService = taskService,
+                authService = authService
+            ) as T
         }
     }
 }

@@ -68,6 +68,13 @@ class TasksViewModel(
         _selectedFilter.value = option
     }
 
+    fun updateTaskStatus(taskId: String, newStatus: com.example.core.model.TaskStatus) {
+        viewModelScope.launch {
+            taskService.updateTaskStatus(taskId, newStatus)
+            loadTasks()
+        }
+    }
+
     class Factory(
         private val taskService: TaskService
     ) : ViewModelProvider.Factory {

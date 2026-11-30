@@ -3,7 +3,7 @@
     <string name="app_tagline">Protecting Forests. Empowering Guardians.</string>
     <string name="app_subtitle">Forest Operations &amp; Protection Management System</string>
     <string name="demo_data_disclaimer">Demo data — not live department records.</string>
-    <string name="demo_role_disclaimer">DEMO MODE — ROLE PREVIEW ONLY. Not authentication or access control.</string>
+    <string name="demo_role_disclaimer">DEMO MODE — Demonstration authentication &amp; role preview only.</string>
     <string name="map_preview_title">MAP PREVIEW</string>
     <string name="map_preview_disclaimer">Sample locations only. Live map and GPS integration planned for a future phase.</string>
     <string name="nav_home">Home</string>
@@ -13,5 +13,5 @@
     <string name="nav_profile">Profile</string>
     <string name="error_preferences_save">Local preferences could not be saved. Using in-memory session state.</string>
     <string name="error_generic_load">Unable to load demonstration records. Please retry.</string>
-    <string name="app_version_label">v1.0.0-phase1</string>
+    <string name="app_version_label">v1.1.0-phase2</string>
 </resources>

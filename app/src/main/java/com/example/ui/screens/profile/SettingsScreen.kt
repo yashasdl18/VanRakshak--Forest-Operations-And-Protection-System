@@ -51,7 +51,7 @@ fun SettingsScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text("System Settings (Demo)") },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -82,8 +82,8 @@ fun SettingsScreen(
             ) {
                 item {
                     DemoDisclaimerBanner(
-                        title = "Local Prototype Settings",
-                        subtitle = "Settings persist safe demo preferences locally without external accounts."
+                        title = "Demo System Settings (Administrator)",
+                        subtitle = "Settings persist safe demo preferences locally without external servers."
                     )
                 }
                 item {
@@ -103,12 +103,12 @@ fun SettingsScreen(
                         onShowPrivacy = {
                             infoTitle = "Privacy Information"
                             infoBody =
-                                "No personal data, location, camera, or account credentials are collected in Phase 1."
+                                "No real personal data, location, camera, or plaintext passwords are stored in Phase 2."
                         },
                         onShowHelp = {
                             infoTitle = "Help & Support"
                             infoBody =
-                                "Use the Demo Role Switcher on Profile to preview Citizen, Forest Officer, and Administrator interfaces."
+                                "Use Demo Role Switching on Profile to preview Citizen, Forest Officer, and Administrator permissions."
                         },
                         onRequestOnboardingReset = { showResetConfirm = true }
                     )

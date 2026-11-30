@@ -40,17 +40,19 @@ import kotlinx.coroutines.delay
 @Composable
 fun SplashScreen(
     onboardingCompleted: Boolean,
-    onNavigateNext: (Boolean) -> Unit
+    isAuthenticated: Boolean,
+    onNavigateNext: (completed: Boolean, authenticated: Boolean) -> Unit
 ) {
     val scale = remember { Animatable(0.88f) }
     val alpha = remember { Animatable(0f) }
     val latestCompleted by rememberUpdatedState(onboardingCompleted)
+    val latestAuthenticated by rememberUpdatedState(isAuthenticated)
 
     LaunchedEffect(Unit) {
         alpha.animateTo(1f, animationSpec = tween(durationMillis = 450))
         scale.animateTo(1f, animationSpec = tween(durationMillis = 450))
         delay(850)
-        onNavigateNext(latestCompleted)
+        onNavigateNext(latestCompleted, latestAuthenticated)
     }
 
     val deepForest = VanRakshakThemeExtras.colors.deepForest
@@ -114,7 +116,7 @@ fun SplashScreen(
         }
 
         Text(
-            text = "Phase 1 Prototype • Independent Concept",
+            text = "Phase 2 Prototype • Demo Authentication",
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.65f),
             modifier = Modifier
