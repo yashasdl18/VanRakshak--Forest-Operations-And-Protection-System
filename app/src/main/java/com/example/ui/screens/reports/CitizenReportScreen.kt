@@ -22,12 +22,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.constants.NavRoutes
+import com.example.core.location.LocationPermissionStatus
 import com.example.core.model.SessionState
 import com.example.core.service.PermissionService
+import com.example.core.util.GeoCoordinateValidator
 import com.example.ui.components.ConfirmationDialog
+import com.example.ui.components.LocationPermissionRationaleDialog
+import com.example.ui.components.openAppLocationSettings
+import com.example.ui.components.openDeviceLocationSettings
+import com.example.ui.components.rememberLocationPermissionRequester
 import com.example.ui.screens.auth.AccessDeniedScreen
 import com.example.ui.screens.reports.components.ReportForm
 
@@ -37,6 +44,7 @@ fun CitizenReportScreen(
     viewModel: CitizenReportViewModel,
     authSession: SessionState.Authenticated,
     onNavigateToReview: () -> Unit,
+    onNavigateToMapPicker: () -> Unit,
     onBack: () -> Unit,
     onReturnDashboard: () -> Unit
 ) {
@@ -49,8 +57,37 @@ fun CitizenReportScreen(
         return
     }
 
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var showGpsRationaleDialog by remember { mutableStateOf(false) }
+
+    val permissionRequester = rememberLocationPermissionRequester(context) { status ->
+        viewModel.onGpsPermissionResult(status, captureOnGrant = true)
+    }
+
+    val onUseCurrentGpsClick: () -> Unit = {
+        val status = viewModel.refreshGpsPermissionStatus()
+        when (status) {
+            LocationPermissionStatus.GRANTED_PRECISE,
+            LocationPermissionStatus.GRANTED_APPROXIMATE -> {
+                viewModel.captureCurrentGpsLocation(
+                    preferPrecise = status == LocationPermissionStatus.GRANTED_PRECISE
+                )
+            }
+            LocationPermissionStatus.PERMANENTLY_DENIED -> {
+                viewModel.onGpsPermissionResult(LocationPermissionStatus.PERMANENTLY_DENIED)
+            }
+            LocationPermissionStatus.DENIED_CAN_RETRY,
+            LocationPermissionStatus.UNKNOWN -> {
+                if (permissionRequester.shouldShowRationale(true)) {
+                    showGpsRationaleDialog = true
+                } else {
+                    permissionRequester.launchRequest(true)
+                }
+            }
+        }
+    }
 
     val handleBack: () -> Unit = {
         if (uiState.draft.hasAnyInput) {
@@ -109,6 +146,13 @@ fun CitizenReportScreen(
                 onPickImageResult = viewModel::attachPickedEvidence,
                 onUsePlaceholderEvidence = viewModel::attachDemoPlaceholderEvidence,
                 onRemoveEvidence = viewModel::removeEvidence,
+                onUseCurrentGpsClick = onUseCurrentGpsClick,
+                onSelectOnMapClick = onNavigateToMapPicker,
+                onRemoveCoordinatesClick = viewModel::removeCapturedLocation,
+                onOpenAppSettingsClick = { openAppLocationSettings(context) },
+                onOpenDeviceLocationSettingsClick = { openDeviceLocationSettings(context) },
+                onRetryGpsPermissionClick = { permissionRequester.launchRequest(true) },
+                onClearGpsError = viewModel::clearGpsError,
                 onReviewClick = {
                     if (viewModel.validateAndProceedToReview()) {
                         onNavigateToReview()
@@ -116,6 +160,41 @@ fun CitizenReportScreen(
                 }
             )
         }
+    }
+
+    if (showGpsRationaleDialog) {
+        LocationPermissionRationaleDialog(
+            title = "Attach GPS Location to Report?",
+            message = "VanRakshak only accesses device location while you are actively submitting a report to attach coordinates. You can decline and continue with manual location entry.",
+            onContinue = {
+                showGpsRationaleDialog = false
+                permissionRequester.launchRequest(true)
+            },
+            onDismiss = {
+                showGpsRationaleDialog = false
+                viewModel.onGpsPermissionResult(LocationPermissionStatus.DENIED_CAN_RETRY, captureOnGrant = false)
+            }
+        )
+    }
+
+    val pendingReplacement = uiState.pendingCoordinateReplacement
+    if (pendingReplacement != null) {
+        val currentCoords = uiState.draft.capturedLocation?.let {
+            GeoCoordinateValidator.formatCoordinates(it.latitude, it.longitude)
+        } ?: "Existing coordinates"
+        val newCoords = GeoCoordinateValidator.formatCoordinates(
+            pendingReplacement.latitude,
+            pendingReplacement.longitude
+        )
+        ConfirmationDialog(
+            title = "Replace Existing Coordinates?",
+            message = "Replace $currentCoords with $newCoords (${pendingReplacement.source.label})?",
+            confirmLabel = "Replace Coordinates",
+            dismissLabel = "Keep Existing",
+            confirmTestTag = "confirm_replace_coords_button",
+            onConfirm = viewModel::confirmPendingCoordinateReplacement,
+            onDismiss = viewModel::dismissPendingCoordinateReplacement
+        )
     }
 
     if (showDiscardDialog) {

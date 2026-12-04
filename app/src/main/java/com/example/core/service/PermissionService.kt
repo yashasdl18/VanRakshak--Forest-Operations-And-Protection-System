@@ -103,6 +103,7 @@ object PermissionService {
 
             route.startsWith("citizen_report") ||
                 route == NavRoutes.REPORT_REVIEW ||
+                route == NavRoutes.MAP_LOCATION_PICKER ||
                 route.startsWith("report_success/") ||
                 route.startsWith("report_placeholder") ->
                 canCreateCitizenReport(role)
@@ -141,6 +142,7 @@ object PermissionService {
     fun requiredRoleDescriptionForRoute(route: String): String = when {
         route.startsWith("citizen_report") ||
             route == NavRoutes.REPORT_REVIEW ||
+            route == NavRoutes.MAP_LOCATION_PICKER ||
             route.startsWith("report_success/") ||
             route.startsWith("report_placeholder") ||
             route == NavRoutes.MY_REPORTS ->

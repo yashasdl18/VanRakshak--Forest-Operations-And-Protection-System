@@ -43,9 +43,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.constants.AppConstants
 import com.example.core.constants.NavRoutes
 import com.example.core.model.Incident
+import com.example.core.model.LocationSource
 import com.example.core.model.SessionState
 import com.example.core.service.PermissionService
 import com.example.core.util.CitizenReportValidator
+import com.example.core.util.GeoCoordinateValidator
 import com.example.ui.components.DemoDisclaimerBanner
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.PriorityBadge
@@ -222,6 +224,24 @@ fun ReportReviewScreen(
                                     ReviewRow("Location Details", draft.locationNotes.trim())
                                 }
                                 ReviewRow("Location Summary", fullLocation)
+                                val captured = draft.capturedLocation
+                                if (captured != null && captured.isValid) {
+                                    val coordSummary = buildString {
+                                        append(GeoCoordinateValidator.formatCoordinates(captured.latitude, captured.longitude))
+                                        append(" • ")
+                                        append(captured.source.label)
+                                        if (captured.source == LocationSource.GPS && captured.accuracyMeters != null) {
+                                            append(" (${GeoCoordinateValidator.formatAccuracy(captured.accuracyMeters)})")
+                                        }
+                                    }
+                                    ReviewRow("Coordinates", coordSummary)
+                                    ReviewRow(
+                                        "Coordinate Captured",
+                                        GeoCoordinateValidator.formatCapturedAt(captured.capturedAtEpochMillis)
+                                    )
+                                } else {
+                                    ReviewRow("Coordinates", AppConstants.DEMO_GPS_PLACEHOLDER_LABEL)
+                                }
                                 ReviewRow("Date & Time", draft.incidentDateTimeLabel.trim())
                                 if (draft.additionalNotes.isNotBlank()) {
                                     ReviewRow("Additional Notes", draft.additionalNotes.trim())

@@ -1,34 +1,22 @@
 package com.example.ui.screens.map
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,51 +25,84 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.constants.AppConstants
-import com.example.core.model.Incident
+import com.example.core.location.LocationFailureReason
+import com.example.core.location.LocationPermissionStatus
+import com.example.core.location.MapRenderMode
 import com.example.core.model.IncidentCategory
-import com.example.core.model.MapZone
-import com.example.core.model.Priority
 import com.example.core.model.UiState
+import com.example.core.model.UserRole
 import com.example.ui.components.DemoDisclaimerBanner
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateView
-import com.example.ui.components.IncidentStatusBadge
 import com.example.ui.components.LoadingStateView
-import com.example.ui.components.PriorityBadge
-import com.example.ui.components.categoryIcon
-import com.example.ui.theme.VanRakshakThemeExtras
-import kotlin.math.roundToInt
+import com.example.ui.components.LocationPermissionRationaleDialog
+import com.example.ui.components.LocationStatusNoticeCard
+import com.example.ui.components.openAppLocationSettings
+import com.example.ui.components.openDeviceLocationSettings
+import com.example.ui.components.rememberLocationPermissionRequester
 
-/**
- * Abstraction boundary for Phase 1 Map Preview.
- * Future phases can swap MapCanvasPreview with a real GIS/Maps SDK renderer
- * while keeping MapScreen filters, legend, and marker selection intact.
- */
 @Composable
 fun MapScreen(
     viewModel: MapViewModel,
+    activeRole: UserRole,
+    userId: String,
     onIncidentClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    LaunchedEffect(activeRole, userId) {
+        viewModel.setActiveIdentity(activeRole, userId)
+    }
+
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
-    val extras = VanRakshakThemeExtras.colors
+    val mapRenderMode by viewModel.mapRenderMode.collectAsStateWithLifecycle()
+    val isLiveMapLoaded by viewModel.isLiveMapLoaded.collectAsStateWithLifecycle()
+    val mapErrorMessage by viewModel.mapErrorMessage.collectAsStateWithLifecycle()
+    val zoomLevel by viewModel.zoomLevel.collectAsStateWithLifecycle()
+    val locationState by viewModel.locationState.collectAsStateWithLifecycle()
+
+    var showRationaleDialog by remember { mutableStateOf(false) }
+
+    val permissionRequester = rememberLocationPermissionRequester(context) { result ->
+        viewModel.onPermissionResult(result, captureIfGranted = true)
+    }
+
+    val onRequestUserLocation: () -> Unit = {
+        val currentPerm = viewModel.refreshPermissionStatus()
+        when (currentPerm) {
+            LocationPermissionStatus.GRANTED_PRECISE,
+            LocationPermissionStatus.GRANTED_APPROXIMATE -> {
+                viewModel.captureCurrentUserLocation(
+                    preferPrecise = currentPerm == LocationPermissionStatus.GRANTED_PRECISE
+                )
+            }
+            LocationPermissionStatus.PERMANENTLY_DENIED -> {
+                viewModel.onPermissionResult(LocationPermissionStatus.PERMANENTLY_DENIED)
+            }
+            LocationPermissionStatus.DENIED_CAN_RETRY,
+            LocationPermissionStatus.UNKNOWN -> {
+                if (permissionRequester.shouldShowRationale(false)) {
+                    showRationaleDialog = true
+                } else {
+                    permissionRequester.launchRequest(false)
+                }
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -92,7 +113,8 @@ fun MapScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp),
+                .widthIn(max = 720.dp)
+                .testTag("map_content_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -129,13 +151,59 @@ fun MapScreen(
             }
 
             item {
+                UserLocationSummaryStrip(
+                    locationState = locationState,
+                    onMyLocationClick = onRequestUserLocation
+                )
+            }
+
+            if (!locationState.errorMessage.isNullOrBlank()) {
+                item {
+                    val reason = locationState.errorReason
+                    val primaryLabel = when {
+                        locationState.permissionStatus == LocationPermissionStatus.PERMANENTLY_DENIED ->
+                            "Open App Settings"
+                        reason == LocationFailureReason.GPS_DISABLED ->
+                            "Location Settings"
+                        reason == LocationFailureReason.PERMISSION_DENIED ->
+                            "Try Permission Again"
+                        else -> "Retry GPS"
+                    }
+                    LocationStatusNoticeCard(
+                        title = when (reason) {
+                            LocationFailureReason.PERMISSION_DENIED -> "Location Permission Not Granted"
+                            LocationFailureReason.GPS_DISABLED -> "Location Services Disabled"
+                            LocationFailureReason.TIMEOUT -> "Location Request Timed Out"
+                            else -> "Location Unavailable"
+                        },
+                        message = locationState.errorMessage!!,
+                        primaryActionLabel = primaryLabel,
+                        onPrimaryAction = {
+                            when {
+                                locationState.permissionStatus == LocationPermissionStatus.PERMANENTLY_DENIED ->
+                                    openAppLocationSettings(context)
+                                reason == LocationFailureReason.GPS_DISABLED ->
+                                    openDeviceLocationSettings(context)
+                                reason == LocationFailureReason.PERMISSION_DENIED ->
+                                    permissionRequester.launchRequest(false)
+                                else -> onRequestUserLocation()
+                            }
+                        },
+                        secondaryActionLabel = "Dismiss",
+                        onSecondaryAction = viewModel::clearLocationError,
+                        testTag = "map_location_error_card"
+                    )
+                }
+            }
+
+            item {
                 OutlinedTextField(
                     value = query,
                     onValueChange = viewModel::updateQuery,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("map_search_field"),
-                    placeholder = { Text("Search sample markers or zones…") },
+                    placeholder = { Text("Search incidents, coordinates, or zones…") },
                     leadingIcon = {
                         Icon(imageVector = Icons.Outlined.Search, contentDescription = "Search map")
                     },
@@ -193,9 +261,10 @@ fun MapScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Showing ${data.filteredIncidents.size} sample incident markers",
+                                text = "${data.mappedIncidents.size} mapped markers • ${data.unmappedIncidents.size} without GPS",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("map_marker_count_text")
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -208,7 +277,7 @@ fun MapScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "${data.zones.size} Sample Zones",
+                                    text = "${data.zones.size} Reserve Zones",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -216,13 +285,50 @@ fun MapScreen(
                         }
                     }
 
-                    item {
-                        ForestMapPreviewCanvas(
-                            zones = data.zones,
-                            incidents = data.filteredIncidents,
-                            selectedIncidentId = data.selectedIncident?.id,
-                            onMarkerClick = viewModel::selectIncident
-                        )
+                    when (mapRenderMode) {
+                        MapRenderMode.LIVE_GOOGLE_MAP -> {
+                            item {
+                                LiveOperationsGoogleMapCard(
+                                    mappedIncidents = data.mappedIncidents,
+                                    selectedIncident = data.selectedIncident,
+                                    userLocation = locationState.currentUserLocation,
+                                    zoomLevel = zoomLevel,
+                                    isMapLoaded = isLiveMapLoaded,
+                                    onMapLoaded = viewModel::onLiveMapLoaded,
+                                    onMarkerClick = viewModel::selectIncident,
+                                    onZoomIn = viewModel::zoomIn,
+                                    onZoomOut = viewModel::zoomOut
+                                )
+                            }
+                        }
+
+                        MapRenderMode.MISSING_API_KEY -> {
+                            item {
+                                MissingMapConfigCard(statusSummary = viewModel.mapConfigSummary)
+                            }
+                            item {
+                                FallbackOperationsMapPlot(
+                                    zones = data.zones,
+                                    mappedIncidents = data.mappedIncidents,
+                                    selectedIncidentId = data.selectedIncident?.id,
+                                    userLocation = locationState.currentUserLocation,
+                                    zoomLevel = zoomLevel,
+                                    onMarkerClick = viewModel::selectIncident,
+                                    onZoomIn = viewModel::zoomIn,
+                                    onZoomOut = viewModel::zoomOut
+                                )
+                            }
+                        }
+
+                        MapRenderMode.ERROR -> {
+                            item {
+                                ErrorStateView(
+                                    message = mapErrorMessage ?: "Unable to initialize live Operations Map.",
+                                    onRetry = viewModel::retryMapDisplay,
+                                    modifier = Modifier.testTag("map_error_state")
+                                )
+                            }
+                        }
                     }
 
                     item {
@@ -233,272 +339,48 @@ fun MapScreen(
                         val selected = data.selectedIncident
                         if (selected == null) {
                             EmptyStateView(
-                                title = "No matching sample markers",
-                                description = "Adjust search or category filters to inspect sample forest zone markers.",
+                                title = "No matching incidents on map",
+                                description = "Adjust search or category filters to inspect forest incidents.",
                                 actionLabel = "Reset Filters",
                                 onAction = {
                                     viewModel.updateQuery("")
                                     viewModel.selectCategory(null)
-                                }
+                                },
+                                modifier = Modifier.testTag("map_empty_state")
                             )
                         } else {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = MaterialTheme.shapes.medium,
-                                border = BorderStroke(1.dp, extras.border)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "${selected.id} • ${selected.locationName} (Sample)",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = selected.reportedAt,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(
-                                        text = selected.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        PriorityBadge(priority = selected.priority)
-                                        IncidentStatusBadge(status = selected.status)
-                                    }
-                                    Button(
-                                        onClick = { onIncidentClick(selected.id) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(44.dp)
-                                    ) {
-                                        Text("Inspect Incident Details")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ForestMapPreviewCanvas(
-    zones: List<MapZone>,
-    incidents: List<Incident>,
-    selectedIncidentId: String?,
-    onMarkerClick: (String) -> Unit
-) {
-    val extras = VanRakshakThemeExtras.colors
-    val primaryGreen = MaterialTheme.colorScheme.primary
-    val secondaryGreen = extras.secondaryGreen
-    val sageBg = extras.lightSage
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(320.dp),
-        shape = MaterialTheme.shapes.large,
-        color = sageBg,
-        border = BorderStroke(1.dp, extras.border)
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val widthPx = constraints.maxWidth.toFloat()
-            val heightPx = constraints.maxHeight.toFloat()
-
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                // Subtle grid lines
-                val step = 48.dp.toPx()
-                var x = step
-                while (x < size.width) {
-                    drawLine(
-                        color = primaryGreen.copy(alpha = 0.07f),
-                        start = Offset(x, 0f),
-                        end = Offset(x, size.height),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                    x += step
-                }
-                var y = step
-                while (y < size.height) {
-                    drawLine(
-                        color = primaryGreen.copy(alpha = 0.07f),
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                    y += step
-                }
-
-                // Sample river corridor path
-                val riverPath = Path().apply {
-                    moveTo(size.width * 0.56f, 0f)
-                    cubicTo(
-                        size.width * 0.68f, size.height * 0.25f,
-                        size.width * 0.44f, size.height * 0.58f,
-                        size.width * 0.62f, size.height
-                    )
-                }
-                drawPath(
-                    path = riverPath,
-                    color = extras.info.copy(alpha = 0.24f),
-                    style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
-                )
-
-                // Forest zone perimeter overlays
-                zones.forEach { zone ->
-                    val center = Offset(size.width * zone.centerX, size.height * zone.centerY)
-                    val radius = size.minDimension * zone.radiusFraction
-                    drawCircle(
-                        color = secondaryGreen.copy(alpha = 0.12f),
-                        radius = radius,
-                        center = center
-                    )
-                    drawCircle(
-                        color = primaryGreen.copy(alpha = 0.28f),
-                        radius = radius,
-                        center = center,
-                        style = Stroke(width = 1.5.dp.toPx())
-                    )
-                }
-            }
-
-            // Zone labels
-            zones.forEach { zone ->
-                Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    shape = MaterialTheme.shapes.extraSmall,
-                    border = BorderStroke(0.5.dp, extras.border),
-                    modifier = Modifier.offset {
-                        IntOffset(
-                            x = ((widthPx * zone.centerX) - 48).roundToInt().coerceAtLeast(8),
-                            y = ((heightPx * zone.centerY) - 62).roundToInt().coerceAtLeast(8)
-                        )
-                    }
-                ) {
-                    Text(
-                        text = zone.name,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            // Sample incident markers
-            incidents.forEach { incident ->
-                val isSelected = incident.id == selectedIncidentId
-                val markerColor = when (incident.priority) {
-                    Priority.CRITICAL -> extras.danger
-                    Priority.HIGH -> extras.warning
-                    Priority.MEDIUM -> extras.info
-                    Priority.LOW -> extras.success
-                }
-                val markerSizePx = if (isSelected) 40 else 32
-                Box(
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                x = ((widthPx * incident.mapXFraction) - markerSizePx / 2).roundToInt()
-                                    .coerceIn(8, (widthPx - markerSizePx - 8).roundToInt()),
-                                y = ((heightPx * incident.mapYFraction) - markerSizePx / 2).roundToInt()
-                                    .coerceIn(8, (heightPx - markerSizePx - 8).roundToInt())
+                            SelectedMarkerDetailsCard(
+                                incident = selected,
+                                onInspectIncident = onIncidentClick
                             )
                         }
-                        .size(if (isSelected) 40.dp else 32.dp)
-                        .clip(CircleShape)
-                        .background(markerColor)
-                        .border(
-                            width = if (isSelected) 3.dp else 2.dp,
-                            color = Color.White,
-                            shape = CircleShape
-                        )
-                        .clickable { onMarkerClick(incident.id) }
-                        .testTag("map_marker_${incident.id}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = categoryIcon(incident.category),
-                        contentDescription = "${incident.id} sample marker",
-                        tint = Color.White,
-                        modifier = Modifier.size(if (isSelected) 20.dp else 16.dp)
-                    )
+                    }
+
+                    if (data.unmappedIncidents.isNotEmpty()) {
+                        item {
+                            UnmappedReportsSection(
+                                unmappedIncidents = data.unmappedIncidents,
+                                onIncidentClick = onIncidentClick
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
 
-            // Corner preview watermark
-            Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                shape = MaterialTheme.shapes.extraSmall,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(10.dp)
-            ) {
-                Text(
-                    text = "Non-GPS Concept Canvas",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+    if (showRationaleDialog) {
+        LocationPermissionRationaleDialog(
+            title = "Show Your Approximate Position?",
+            message = "VanRakshak only checks your foreground location when you tap My Location to orient the Operations Map. Background tracking is never used.",
+            onContinue = {
+                showRationaleDialog = false
+                permissionRequester.launchRequest(false)
+            },
+            onDismiss = {
+                showRationaleDialog = false
+                viewModel.onPermissionResult(LocationPermissionStatus.DENIED_CAN_RETRY, captureIfGranted = false)
             }
-        }
-    }
-}
-
-@Composable
-private fun MapLegendCard() {
-    val extras = VanRakshakThemeExtras.colors
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, extras.border)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LegendItem("Critical", extras.danger)
-            LegendItem("High", extras.warning)
-            LegendItem("Medium", extras.info)
-            LegendItem("Low", extras.success)
-        }
-    }
-}
-
-@Composable
-private fun LegendItem(label: String, color: Color) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }

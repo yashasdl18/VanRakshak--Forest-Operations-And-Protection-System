@@ -1,6 +1,10 @@
 package com.example.app
 
 import android.content.Context
+import com.example.core.location.AndroidDeviceLocationService
+import com.example.core.location.DefaultMapConfiguration
+import com.example.core.location.DeviceLocationService
+import com.example.core.location.MapConfiguration
 import com.example.core.service.AuthService
 import com.example.core.service.DashboardService
 import com.example.core.service.DataStorePreferencesRepository
@@ -18,6 +22,8 @@ interface AppContainer {
     val taskService: TaskService
     val dashboardService: DashboardService
     val preferencesRepository: PreferencesRepository
+    val deviceLocationService: DeviceLocationService
+    val mapConfiguration: MapConfiguration
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -30,5 +36,11 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val dashboardService: DashboardService by lazy { MockDashboardService() }
     override val preferencesRepository: PreferencesRepository by lazy {
         DataStorePreferencesRepository(appContext)
+    }
+    override val deviceLocationService: DeviceLocationService by lazy {
+        AndroidDeviceLocationService(appContext)
+    }
+    override val mapConfiguration: MapConfiguration by lazy {
+        DefaultMapConfiguration()
     }
 }

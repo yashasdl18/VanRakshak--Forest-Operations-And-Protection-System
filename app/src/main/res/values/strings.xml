@@ -4,8 +4,8 @@
     <string name="app_subtitle">Forest Operations &amp; Protection Management System</string>
     <string name="demo_data_disclaimer">Demo data — not live department records.</string>
     <string name="demo_role_disclaimer">DEMO MODE — Demonstration authentication &amp; role preview only.</string>
-    <string name="map_preview_title">MAP PREVIEW</string>
-    <string name="map_preview_disclaimer">Sample locations only. Live map and GPS integration planned for a future phase.</string>
+    <string name="map_preview_title">OPERATIONS MAP</string>
+    <string name="map_preview_disclaimer">Demo markers are clearly tagged DEMO DATA. User GPS coordinates appear only when explicitly captured.</string>
     <string name="nav_home">Home</string>
     <string name="nav_incidents">Incidents</string>
     <string name="nav_map">Map</string>
@@ -13,5 +13,5 @@
     <string name="nav_profile">Profile</string>
     <string name="error_preferences_save">Local preferences could not be saved. Using in-memory session state.</string>
     <string name="error_generic_load">Unable to load demonstration records. Please retry.</string>
-    <string name="app_version_label">v1.1.0-phase2</string>
+    <string name="app_version_label">v1.3.0-phase4</string>
 </resources>

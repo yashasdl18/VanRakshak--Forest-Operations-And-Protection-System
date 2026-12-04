@@ -22,10 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.LocationOff
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,10 +58,15 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.core.constants.AppConstants
 import com.example.core.data.mock.MockVanRakshakData
+import com.example.core.location.LocationFailureReason
+import com.example.core.location.LocationPermissionStatus
 import com.example.core.model.CitizenReportFormLimits
 import com.example.core.model.CitizenReportValidationErrors
 import com.example.core.model.IncidentCategory
+import com.example.core.model.LocationSource
+import com.example.core.util.GeoCoordinateValidator
 import com.example.ui.components.DemoDisclaimerBanner
+import com.example.ui.components.LocationStatusNoticeCard
 import com.example.ui.screens.reports.CitizenReportUiState
 import com.example.ui.theme.VanRakshakThemeExtras
 import java.text.SimpleDateFormat
@@ -81,6 +89,13 @@ fun ReportForm(
     onPickImageResult: (android.content.Context, android.net.Uri?) -> Unit,
     onUsePlaceholderEvidence: () -> Unit,
     onRemoveEvidence: () -> Unit,
+    onUseCurrentGpsClick: () -> Unit,
+    onSelectOnMapClick: () -> Unit,
+    onRemoveCoordinatesClick: () -> Unit,
+    onOpenAppSettingsClick: () -> Unit,
+    onOpenDeviceLocationSettingsClick: () -> Unit,
+    onRetryGpsPermissionClick: () -> Unit,
+    onClearGpsError: () -> Unit,
     onReviewClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -320,28 +335,208 @@ fun ReportForm(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("report_gps_placeholder_card"),
+                        .testTag("report_gps_coordinates_card"),
                     color = MaterialTheme.colorScheme.background,
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, extras.border)
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.LocationOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = AppConstants.DEMO_GPS_PLACEHOLDER_LABEL,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (draft.capturedLocation != null) {
+                                    Icons.Outlined.GpsFixed
+                                } else {
+                                    Icons.Outlined.LocationOff
+                                },
+                                contentDescription = null,
+                                tint = if (draft.capturedLocation != null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "GPS / Map Coordinates (Optional)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = AppConstants.DEMO_GPS_PRIVACY_LABEL,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (uiState.isCapturingGps) {
+                            Row(
+                                modifier = Modifier.testTag("report_gps_loading"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text(
+                                    text = "Reading device GPS coordinates…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        val captured = draft.capturedLocation
+                        if (captured != null && captured.isValid) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("report_captured_coordinates_summary"),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "Coordinates: ${GeoCoordinateValidator.formatCoordinates(captured.latitude, captured.longitude)}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                val accuracyLine = if (captured.source == LocationSource.GPS) {
+                                    val precisionTag = if (uiState.isApproximateGpsOnly) "Approximate" else "Precise"
+                                    "Source: ${captured.source.label} ($precisionTag • ${GeoCoordinateValidator.formatAccuracy(captured.accuracyMeters)})"
+                                } else {
+                                    "Source: ${captured.source.label}"
+                                }
+                                Text(
+                                    text = accuracyLine,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Captured: ${GeoCoordinateValidator.formatCapturedAt(captured.capturedAtEpochMillis)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = AppConstants.DEMO_GPS_PLACEHOLDER_LABEL,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("report_gps_placeholder_card")
+                            )
+                        }
+
+                        if (!errors.coordinateError.isNullOrBlank()) {
+                            Text(
+                                text = errors.coordinateError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.testTag("report_coordinate_error")
+                            )
+                        }
+
+                        if (!uiState.gpsErrorMessage.isNullOrBlank()) {
+                            val reason = uiState.gpsErrorReason
+                            val primaryLabel = when {
+                                uiState.gpsPermissionStatus == LocationPermissionStatus.PERMANENTLY_DENIED ->
+                                    "Open App Settings"
+                                reason == LocationFailureReason.GPS_DISABLED ->
+                                    "Location Settings"
+                                reason == LocationFailureReason.PERMISSION_DENIED ->
+                                    "Allow Permission"
+                                else -> "Retry GPS"
+                            }
+                            LocationStatusNoticeCard(
+                                title = when (reason) {
+                                    LocationFailureReason.PERMISSION_DENIED -> "GPS Permission Denied"
+                                    LocationFailureReason.GPS_DISABLED -> "GPS / Location Services Off"
+                                    LocationFailureReason.TIMEOUT -> "GPS Request Timed Out"
+                                    LocationFailureReason.INVALID_COORDINATES -> "Invalid Coordinates"
+                                    else -> "GPS Capture Unavailable"
+                                },
+                                message = uiState.gpsErrorMessage,
+                                primaryActionLabel = primaryLabel,
+                                onPrimaryAction = {
+                                    when {
+                                        uiState.gpsPermissionStatus == LocationPermissionStatus.PERMANENTLY_DENIED ->
+                                            onOpenAppSettingsClick()
+                                        reason == LocationFailureReason.GPS_DISABLED ->
+                                            onOpenDeviceLocationSettingsClick()
+                                        reason == LocationFailureReason.PERMISSION_DENIED ->
+                                            onRetryGpsPermissionClick()
+                                        else -> onUseCurrentGpsClick()
+                                    }
+                                },
+                                secondaryActionLabel = "Dismiss",
+                                onSecondaryAction = onClearGpsError,
+                                testTag = "report_gps_error_card"
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onUseCurrentGpsClick,
+                                enabled = !uiState.isCapturingGps,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag(
+                                        if (captured == null) "report_use_gps_button"
+                                        else "report_recapture_gps_button"
+                                    )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MyLocation,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (captured == null) "Use Current GPS" else "Recapture GPS")
+                            }
+
+                            OutlinedButton(
+                                onClick = onSelectOnMapClick,
+                                enabled = !uiState.isCapturingGps,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("report_select_on_map_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AddLocationAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Select on Map")
+                            }
+                        }
+
+                        if (captured != null) {
+                            OutlinedButton(
+                                onClick = onRemoveCoordinatesClick,
+                                enabled = !uiState.isCapturingGps,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .testTag("report_remove_coords_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Remove Coordinates")
+                            }
+                        }
                     }
                 }
             }

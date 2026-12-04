@@ -145,7 +145,7 @@ class VanRakshakCitizenReportingTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val service = MockIncidentService(simulatedDelayMillis = 0L)
         val auth = MockAuthService(simulatedDelayMillis = 0L)
-        val vm = CitizenReportViewModel(service)
+        val vm = CitizenReportViewModel(service, FakeDeviceLocationService())
 
         // Officer cannot submit through citizen submission workflow
         val officerSession = runBlocking {

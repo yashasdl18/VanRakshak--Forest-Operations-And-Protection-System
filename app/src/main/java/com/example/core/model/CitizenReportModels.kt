@@ -18,6 +18,20 @@ object CitizenReportFormLimits {
     const val MAX_EVIDENCE_BYTES = 5 * 1024 * 1024L // 5 MB local demo cap
 }
 
+data class CapturedLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyMeters: Float? = null,
+    val capturedAtEpochMillis: Long? = null,
+    val source: LocationSource = LocationSource.GPS
+) {
+    val isValid: Boolean
+        get() = latitude.isFinite() &&
+            longitude.isFinite() &&
+            latitude in -90.0..90.0 &&
+            longitude in -180.0..180.0
+}
+
 data class EvidenceAttachment(
     val localFilePath: String? = null,
     val displayName: String,
@@ -36,6 +50,7 @@ data class CitizenReportDraft(
     val incidentDateTimeLabel: String = "",
     val additionalNotes: String = "",
     val evidence: EvidenceAttachment? = null,
+    val capturedLocation: CapturedLocation? = null,
     val clientSubmissionToken: String = UUID.randomUUID().toString()
 ) {
     val hasAnyInput: Boolean
@@ -47,7 +62,8 @@ data class CitizenReportDraft(
             landmark.isNotBlank() ||
             locationNotes.isNotBlank() ||
             additionalNotes.isNotBlank() ||
-            evidence != null
+            evidence != null ||
+            capturedLocation != null
 }
 
 data class CitizenReportValidationErrors(
@@ -59,7 +75,8 @@ data class CitizenReportValidationErrors(
     val landmarkError: String? = null,
     val locationNotesError: String? = null,
     val dateTimeError: String? = null,
-    val additionalNotesError: String? = null
+    val additionalNotesError: String? = null,
+    val coordinateError: String? = null
 ) {
     val isValid: Boolean
         get() = categoryError == null &&
@@ -70,7 +87,8 @@ data class CitizenReportValidationErrors(
             landmarkError == null &&
             locationNotesError == null &&
             dateTimeError == null &&
-            additionalNotesError == null
+            additionalNotesError == null &&
+            coordinateError == null
 }
 
 data class CitizenReportSubmission(
@@ -86,7 +104,8 @@ data class CitizenReportSubmission(
     val incidentDateTimeLabel: String,
     val additionalNotes: String,
     val evidence: EvidenceAttachment?,
-    val clientSubmissionToken: String
+    val clientSubmissionToken: String,
+    val capturedLocation: CapturedLocation? = null
 )
 
 data class CitizenReportStats(

@@ -12,6 +12,7 @@ import com.example.core.model.FieldTask
 import com.example.core.model.Incident
 import com.example.core.model.IncidentCategory
 import com.example.core.model.IncidentStatus
+import com.example.core.model.LocationSource
 import com.example.core.model.MapZone
 import com.example.core.model.NotificationType
 import com.example.core.model.Priority
@@ -160,6 +161,12 @@ object MockVanRakshakData {
             assignedOfficer = "Raghavendra Kumar (Demo)",
             isPublicVisible = true,
             evidencePlaceholderNote = "Demo placeholder: Geo-tagged field photos and thermal attachments will be supported in Phase 3.",
+            latitude = 21.4584,
+            longitude = 77.1776,
+            locationAccuracyMeters = 14f,
+            locationCapturedAt = 1_764_404_100_000L,
+            locationSource = LocationSource.GPS,
+            isDemoCoordinates = true,
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-301",
@@ -202,6 +209,12 @@ object MockVanRakshakData {
             assignedOfficer = "Raghavendra Kumar (Demo)",
             isPublicVisible = false,
             evidencePlaceholderNote = "Demo placeholder: Stump measurements and photo evidence capture planned for Phase 3.",
+            latitude = 21.5064,
+            longitude = 77.1600,
+            locationAccuracyMeters = 18f,
+            locationCapturedAt = 1_764_399_000_000L,
+            locationSource = LocationSource.GPS,
+            isDemoCoordinates = true,
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-101",
@@ -237,6 +250,12 @@ object MockVanRakshakData {
             assignedOfficer = "Raghavendra Kumar (Demo)",
             isPublicVisible = true,
             evidencePlaceholderNote = "Demo placeholder: Wildlife track photos and advisory alerts planned for future phases.",
+            latitude = 21.5040,
+            longitude = 77.2320,
+            locationAccuracyMeters = 22f,
+            locationCapturedAt = 1_764_351_600_000L,
+            locationSource = LocationSource.GPS,
+            isDemoCoordinates = true,
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-201",
@@ -272,6 +291,12 @@ object MockVanRakshakData {
             assignedOfficer = "Nikhil Deshpande (Demo)",
             isPublicVisible = false,
             evidencePlaceholderNote = "Demo placeholder: Boundary survey sketch & pillar geotag planned for a future phase.",
+            latitude = 21.4512,
+            longitude = 77.2416,
+            locationAccuracyMeters = 10f,
+            locationCapturedAt = 1_764_339_000_000L,
+            locationSource = LocationSource.MAP_SELECTION,
+            isDemoCoordinates = true,
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-401",
@@ -307,6 +332,12 @@ object MockVanRakshakData {
             assignedOfficer = "Raghavendra Kumar (Demo)",
             isPublicVisible = false,
             evidencePlaceholderNote = "Demo placeholder: Seizure inventory and evidence log planned for Phase 3.",
+            latitude = 21.4932,
+            longitude = 77.2224,
+            locationAccuracyMeters = 16f,
+            locationCapturedAt = 1_764_235_500_000L,
+            locationSource = LocationSource.GPS,
+            isDemoCoordinates = true,
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-501",
@@ -377,6 +408,12 @@ object MockVanRakshakData {
             assignedOfficer = "Raghavendra Kumar (Demo)",
             isPublicVisible = true,
             evidencePlaceholderNote = "Demo placeholder: Post-containment inspection record.",
+            latitude = 21.4476,
+            longitude = 77.1584,
+            locationAccuracyMeters = 20f,
+            locationCapturedAt = 1_764_085_500_000L,
+            locationSource = LocationSource.MAP_SELECTION,
+            isDemoCoordinates = true,
             timeline = listOf(
                 TimelineEntry(
                     id = "TL-701",

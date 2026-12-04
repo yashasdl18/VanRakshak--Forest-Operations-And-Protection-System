@@ -165,6 +165,12 @@ data class TimelineEntry(
     val actorLabel: String
 )
 
+enum class LocationSource(val label: String) {
+    MANUAL("Manual Description"),
+    GPS("Device GPS Capture"),
+    MAP_SELECTION("Selected on Map")
+}
+
 data class Incident(
     val id: String,
     val title: String,
@@ -192,8 +198,22 @@ data class Incident(
     val evidenceLocalPath: String? = null,
     val evidenceDisplayName: String? = null,
     val evidenceMimeType: String? = null,
-    val clientSubmissionToken: String? = null
-)
+    val clientSubmissionToken: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val locationAccuracyMeters: Float? = null,
+    val locationCapturedAt: Long? = null,
+    val locationSource: LocationSource = LocationSource.MANUAL,
+    val isDemoCoordinates: Boolean = false
+) {
+    val hasValidCoordinates: Boolean
+        get() = latitude != null &&
+            longitude != null &&
+            latitude.isFinite() &&
+            longitude.isFinite() &&
+            latitude in -90.0..90.0 &&
+            longitude in -180.0..180.0
+}
 
 enum class TaskStatus(val label: String) {
     PENDING("Pending"),

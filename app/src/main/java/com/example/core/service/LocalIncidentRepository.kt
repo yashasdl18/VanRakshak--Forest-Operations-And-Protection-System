@@ -14,9 +14,11 @@ import com.example.core.model.CitizenReportSubmission
 import com.example.core.model.Incident
 import com.example.core.model.IncidentCategory
 import com.example.core.model.IncidentStatus
+import com.example.core.model.LocationSource
 import com.example.core.model.Priority
 import com.example.core.model.TimelineEntry
 import com.example.core.util.CitizenReportValidator
+import com.example.core.util.GeoCoordinateValidator
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -36,47 +38,89 @@ private val Context.citizenReportsDataStore: DataStore<Preferences> by preferenc
     name = "vanrakshak_citizen_reports"
 )
 
-/**
- * Local DataStore-backed demonstration incident repository.
- * - Preserves base MockVanRakshakData.incidents untouched.
- * - Persists citizen-submitted report metadata safely as JSON across restarts.
- * - Never stores binary image bytes in DataStore (only app-private file paths/metadata).
- * - Deduplicates submissions by clientSubmissionToken to prevent repeated tap duplicates.
- */
-class LocalIncidentRepository(
-    private val context: Context,
-    private val baseIncidents: List<Incident> = MockVanRakshakData.incidents
-) : IncidentService {
+data class CitizenReportStorageSnapshot(
+    val incidents: List<Incident> = emptyList(),
+    val nextSequence: Int = 101
+)
+
+interface CitizenReportStorage {
+    val snapshotFlow: Flow<CitizenReportStorageSnapshot>
+    suspend fun readSnapshot(): CitizenReportStorageSnapshot
+    suspend fun writeSnapshot(incidents: List<Incident>, nextSequence: Int)
+}
+
+class DataStoreCitizenReportStorage(
+    private val context: Context
+) : CitizenReportStorage {
 
     private object Keys {
         val CITIZEN_REPORTS_JSON = stringPreferencesKey("citizen_reports_json")
         val NEXT_REPORT_SEQUENCE = intPreferencesKey("next_report_sequence")
     }
 
+    override val snapshotFlow: Flow<CitizenReportStorageSnapshot> =
+        context.citizenReportsDataStore.data
+            .catch { exception ->
+                if (exception is IOException || exception is CorruptionException) {
+                    emit(emptyPreferences())
+                } else {
+                    emit(emptyPreferences())
+                }
+            }
+            .map { prefs -> prefsToSnapshot(prefs) }
+
+    override suspend fun readSnapshot(): CitizenReportStorageSnapshot {
+        val prefs = context.citizenReportsDataStore.data.first()
+        return prefsToSnapshot(prefs)
+    }
+
+    override suspend fun writeSnapshot(incidents: List<Incident>, nextSequence: Int) {
+        context.citizenReportsDataStore.edit { prefs ->
+            prefs[Keys.CITIZEN_REPORTS_JSON] = LocalIncidentRepository.serializeIncidentsJson(incidents)
+            prefs[Keys.NEXT_REPORT_SEQUENCE] = nextSequence
+        }
+    }
+
+    private fun prefsToSnapshot(prefs: Preferences): CitizenReportStorageSnapshot =
+        CitizenReportStorageSnapshot(
+            incidents = LocalIncidentRepository.parseIncidentsJson(prefs[Keys.CITIZEN_REPORTS_JSON]),
+            nextSequence = (prefs[Keys.NEXT_REPORT_SEQUENCE] ?: 101).coerceAtLeast(101)
+        )
+}
+
+/**
+ * Local DataStore-backed demonstration incident repository.
+ * - Preserves base MockVanRakshakData.incidents untouched.
+ * - Persists citizen-submitted report metadata safely as JSON BEFORE updating in-memory state.
+ * - Never exposes unsaved reports if storage persistence fails.
+ * - Never stores binary image bytes in DataStore (only app-private file paths/metadata).
+ * - Serializes concurrent submissions via Mutex and deduplicates by clientSubmissionToken.
+ */
+class LocalIncidentRepository(
+    private val storage: CitizenReportStorage,
+    private val baseIncidents: List<Incident> = MockVanRakshakData.incidents
+) : IncidentService {
+
+    constructor(
+        context: Context,
+        baseIncidents: List<Incident> = MockVanRakshakData.incidents
+    ) : this(
+        storage = DataStoreCitizenReportStorage(context),
+        baseIncidents = baseIncidents
+    )
+
     private val mutex = Mutex()
     private val inMemorySubmitted = MutableStateFlow<List<Incident>>(emptyList())
 
-    private val persistedReportsFlow: Flow<List<Incident>> = context.citizenReportsDataStore.data
-        .catch { exception ->
-            if (exception is IOException || exception is CorruptionException) {
-                emit(emptyPreferences())
-            } else {
-                emit(emptyPreferences())
-            }
-        }
-        .map { prefs ->
-            parseIncidentsJson(prefs[Keys.CITIZEN_REPORTS_JSON])
-        }
-
     override val incidentsFlow: Flow<List<Incident>> = combine(
-        persistedReportsFlow,
+        storage.snapshotFlow.catch { emit(CitizenReportStorageSnapshot()) },
         inMemorySubmitted
-    ) { persisted, memory ->
-        mergeIncidents(persisted = persisted, memory = memory)
+    ) { snapshot, memory ->
+        mergeIncidents(persisted = snapshot.incidents, memory = memory)
     }
 
     override suspend fun getIncidents(): Result<List<Incident>> = runCatching {
-        val persisted = runCatching { persistedReportsFlow.first() }.getOrElse { emptyList() }
+        val persisted = runCatching { storage.readSnapshot().incidents }.getOrElse { emptyList() }
         mergeIncidents(persisted = persisted, memory = inMemorySubmitted.value)
     }
 
@@ -102,15 +146,23 @@ class LocalIncidentRepository(
                 "Category, title, description, and location are required."
             }
 
-            val currentPersisted = runCatching { persistedReportsFlow.first() }.getOrElse { emptyList() }
-            val allExisting = mergeIncidents(persisted = currentPersisted, memory = inMemorySubmitted.value)
+            // Read authoritative snapshot without silently defaulting IO failures to empty
+            val snapshot = storage.readSnapshot()
+            val currentPersisted = snapshot.incidents
+            val allExisting = mergeIncidents(
+                persisted = currentPersisted,
+                memory = inMemorySubmitted.value
+            )
 
-            // Idempotency guard against accidental duplicate taps / retries
+            // Idempotency guard against accidental duplicate taps / retries of already persisted reports
             val existingByToken = allExisting.firstOrNull {
                 !it.clientSubmissionToken.isNullOrBlank() &&
                     it.clientSubmissionToken == submission.clientSubmissionToken
             }
             if (existingByToken != null) {
+                if (inMemorySubmitted.value.none { it.id == existingByToken.id }) {
+                    inMemorySubmitted.value = currentPersisted
+                }
                 return@runCatching existingByToken
             }
 
@@ -119,10 +171,7 @@ class LocalIncidentRepository(
                 .format(Date(nowMillis))
             val existingIds = allExisting.mapTo(HashSet()) { it.id }
 
-            var seq = runCatching {
-                context.citizenReportsDataStore.data.first()[Keys.NEXT_REPORT_SEQUENCE] ?: 101
-            }.getOrElse { 101 }.coerceAtLeast(101)
-
+            var seq = snapshot.nextSequence.coerceAtLeast(101)
             var candidateId: String
             do {
                 candidateId = "VR-2026-C$seq"
@@ -139,11 +188,18 @@ class LocalIncidentRepository(
 
             val evidenceNote = when {
                 submission.evidence == null ->
-                    "No photo attached. Local demo placeholder recorded — evidence upload to government servers is not active in Phase 3."
+                    "No photo attached. Local demo placeholder recorded — evidence upload to government servers is not active."
                 submission.evidence.isDemoPlaceholder ->
                     "Demo evidence placeholder attached (${submission.evidence.displayName}). No files uploaded to any external server."
                 else ->
                     "Local device photo attached (${submission.evidence.displayName}) for demonstration preview only. Not uploaded to any server."
+            }
+
+            val captured = submission.capturedLocation
+            if (captured != null) {
+                require(captured.isValid) {
+                    "Provided location coordinates are invalid."
+                }
             }
 
             val newIncident = Incident(
@@ -181,16 +237,20 @@ class LocalIncidentRepository(
                 evidenceLocalPath = submission.evidence?.localFilePath,
                 evidenceDisplayName = submission.evidence?.displayName,
                 evidenceMimeType = submission.evidence?.mimeType,
-                clientSubmissionToken = submission.clientSubmissionToken
+                clientSubmissionToken = submission.clientSubmissionToken,
+                latitude = captured?.latitude,
+                longitude = captured?.longitude,
+                locationAccuracyMeters = captured?.accuracyMeters?.takeIf { it.isFinite() && it >= 0f },
+                locationCapturedAt = captured?.capturedAtEpochMillis,
+                locationSource = captured?.source ?: LocationSource.MANUAL,
+                isDemoCoordinates = false
             )
 
             val updatedPersisted = (listOf(newIncident) + currentPersisted).distinctBy { it.id }
-            inMemorySubmitted.value = (listOf(newIncident) + inMemorySubmitted.value).distinctBy { it.id }
 
-            context.citizenReportsDataStore.edit { prefs ->
-                prefs[Keys.CITIZEN_REPORTS_JSON] = serializeIncidentsJson(updatedPersisted)
-                prefs[Keys.NEXT_REPORT_SEQUENCE] = seq
-            }
+            // Persist BEFORE updating in-memory state so failed writes never leak unsaved reports
+            storage.writeSnapshot(updatedPersisted, seq)
+            inMemorySubmitted.value = updatedPersisted
 
             newIncident
         }
@@ -201,7 +261,6 @@ class LocalIncidentRepository(
         memory: List<Incident>
     ): List<Incident> {
         val byId = LinkedHashMap<String, Incident>()
-        // Persisted and in-memory citizen reports never overwrite base mock incidents
         val baseIds = baseIncidents.mapTo(HashSet()) { it.id }
         persisted.forEach { if (!baseIds.contains(it.id)) byId[it.id] = it }
         memory.forEach { if (!baseIds.contains(it.id) && !byId.containsKey(it.id)) byId[it.id] = it }
@@ -267,6 +326,20 @@ class LocalIncidentRepository(
                     put("evidenceDisplayName", incident.evidenceDisplayName ?: JSONObject.NULL)
                     put("evidenceMimeType", incident.evidenceMimeType ?: JSONObject.NULL)
                     put("clientSubmissionToken", incident.clientSubmissionToken ?: JSONObject.NULL)
+                    if (incident.hasValidCoordinates) {
+                        put("latitude", incident.latitude!!)
+                        put("longitude", incident.longitude!!)
+                    } else {
+                        put("latitude", JSONObject.NULL)
+                        put("longitude", JSONObject.NULL)
+                    }
+                    put(
+                        "locationAccuracyMeters",
+                        incident.locationAccuracyMeters?.takeIf { it.isFinite() }?.toDouble() ?: JSONObject.NULL
+                    )
+                    put("locationCapturedAt", incident.locationCapturedAt ?: JSONObject.NULL)
+                    put("locationSource", incident.locationSource.name)
+                    put("isDemoCoordinates", incident.isDemoCoordinates)
                     val timelineArray = JSONArray()
                     incident.timeline.forEach { tl ->
                         timelineArray.put(
@@ -367,13 +440,73 @@ class LocalIncidentRepository(
                                     },
                                     clientSubmissionToken = obj.optString("clientSubmissionToken").takeIf {
                                         it.isNotBlank() && it != "null"
-                                    }
+                                    },
+                                    latitude = parseValidCoordsPair(obj)?.first,
+                                    longitude = parseValidCoordsPair(obj)?.second,
+                                    locationAccuracyMeters = parseOptionalPositiveFloat(obj, "locationAccuracyMeters")
+                                        ?.takeIf { parseValidCoordsPair(obj) != null },
+                                    locationCapturedAt = parseOptionalPositiveLong(obj, "locationCapturedAt")
+                                        ?.takeIf { parseValidCoordsPair(obj) != null },
+                                    locationSource = if (parseValidCoordsPair(obj) != null) {
+                                        enumValues<LocationSource>()
+                                            .firstOrNull { it.name == obj.optString("locationSource") }
+                                            ?: LocationSource.GPS
+                                    } else {
+                                        LocationSource.MANUAL
+                                    },
+                                    isDemoCoordinates = obj.optBoolean("isDemoCoordinates", false)
                                 )
                             )
                         }
                     }
                 }
             }.getOrElse { emptyList() }
+        }
+
+        private fun parseValidCoordsPair(obj: JSONObject): Pair<Double, Double>? {
+            if (!obj.has("latitude") || obj.isNull("latitude") ||
+                !obj.has("longitude") || obj.isNull("longitude")
+            ) {
+                return null
+            }
+            val lat = parseNumberAsDouble(obj.opt("latitude"))
+            val lon = parseNumberAsDouble(obj.opt("longitude"))
+            return if (GeoCoordinateValidator.isValidCoordinates(lat, lon)) {
+                lat!! to lon!!
+            } else {
+                null
+            }
+        }
+
+        private fun parseNumberAsDouble(raw: Any?): Double? {
+            if (raw == null) return null
+            return when (raw) {
+                is Number -> raw.toDouble()
+                is String -> raw.toDoubleOrNull()
+                else -> null
+            }
+        }
+
+        private fun parseOptionalPositiveFloat(obj: JSONObject, key: String): Float? {
+            if (!obj.has(key) || obj.isNull(key)) return null
+            val raw = obj.opt(key) ?: return null
+            val num = when (raw) {
+                is Number -> raw.toFloat()
+                is String -> raw.toFloatOrNull()
+                else -> null
+            }
+            return num?.takeIf { it.isFinite() && it >= 0f }
+        }
+
+        private fun parseOptionalPositiveLong(obj: JSONObject, key: String): Long? {
+            if (!obj.has(key) || obj.isNull(key)) return null
+            val raw = obj.opt(key) ?: return null
+            val num = when (raw) {
+                is Number -> raw.toLong()
+                is String -> raw.toLongOrNull()
+                else -> null
+            }
+            return num?.takeIf { it > 0L }
         }
     }
 }

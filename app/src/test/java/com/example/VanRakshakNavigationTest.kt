@@ -15,13 +15,19 @@ import com.example.app.VanRakshakApp
 import com.example.core.constants.AppConstants
 import com.example.core.constants.NavRoutes
 import com.example.core.data.mock.MockVanRakshakData
+import com.example.core.location.DeviceLocationResult
+import com.example.core.location.DeviceLocationService
+import com.example.core.location.LocationPermissionStatus
+import com.example.core.location.MapConfiguration
 import com.example.core.model.ActivityItem
 import com.example.core.model.AuthSession
+import com.example.core.model.CapturedLocation
 import com.example.core.model.DashboardStats
 import com.example.core.model.DemoOfficerOverview
 import com.example.core.model.DemoPendingApproval
 import com.example.core.model.FieldTask
 import com.example.core.model.Incident
+import com.example.core.model.LocationSource
 import com.example.core.model.MapZone
 import com.example.core.model.TaskStatus
 import com.example.core.model.ThemeMode
@@ -194,9 +200,38 @@ class ImmediateDashboardService : DashboardService {
         Result.success(MockVanRakshakData.demoPendingApprovals)
 }
 
+class FakeDeviceLocationService(
+    var permissionStatus: LocationPermissionStatus = LocationPermissionStatus.GRANTED_PRECISE,
+    var locationServicesEnabled: Boolean = true,
+    var nextResult: DeviceLocationResult = DeviceLocationResult.Success(
+        location = CapturedLocation(
+            latitude = 21.48500,
+            longitude = 77.20500,
+            accuracyMeters = 8.5f,
+            capturedAtEpochMillis = 1_764_500_000_000L,
+            source = LocationSource.GPS
+        ),
+        isApproximateOnly = false
+    )
+) : DeviceLocationService {
+    override fun checkPermissionStatus(): LocationPermissionStatus = permissionStatus
+    override fun isLocationServicesEnabled(): Boolean = locationServicesEnabled
+    override suspend fun captureCurrentLocation(
+        preferPrecise: Boolean,
+        timeoutMillis: Long
+    ): DeviceLocationResult = nextResult
+}
+
+class FakeMapConfiguration(
+    override val isLiveMapConfigured: Boolean = false,
+    override val statusSummary: String = "MAPS_API_KEY not configured (test fallback active)."
+) : MapConfiguration
+
 class TestAppContainer(
     override val preferencesRepository: PreferencesRepository,
-    override val authService: AuthService = MockAuthService(simulatedDelayMillis = 0L)
+    override val authService: AuthService = MockAuthService(simulatedDelayMillis = 0L),
+    override val deviceLocationService: DeviceLocationService = FakeDeviceLocationService(),
+    override val mapConfiguration: MapConfiguration = FakeMapConfiguration()
 ) : AppContainer {
     override val incidentService: IncidentService = ImmediateIncidentService()
     override val taskService: TaskService = ImmediateTaskService()
@@ -296,7 +331,7 @@ class VanRakshakNavigationTest {
         composeRule.onNodeWithTag("nav_map").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("map_screen").assertIsDisplayed()
-        composeRule.onAllNodesWithText("MAP PREVIEW").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("OPERATIONS MAP").onFirst().assertIsDisplayed()
 
         // Tasks + Task Detail + Mock Status Update
         composeRule.onNodeWithTag("nav_tasks").performClick()

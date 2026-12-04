@@ -49,8 +49,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.constants.AppConstants
 import com.example.core.model.Incident
+import com.example.core.model.LocationSource
 import com.example.core.model.UiState
 import com.example.core.service.IncidentService
+import com.example.core.util.GeoCoordinateValidator
 import com.example.ui.components.DemoDisclaimerBanner
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateView
@@ -267,6 +269,24 @@ private fun IncidentDetailBody(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     MetadataRow(Icons.Outlined.LocationOn, "Location", incident.locationName)
+                    if (incident.hasValidCoordinates) {
+                        val coordText = GeoCoordinateValidator.formatCoordinates(
+                            incident.latitude!!,
+                            incident.longitude!!
+                        )
+                        val suffix = buildString {
+                            append(" • ${incident.locationSource.label}")
+                            if (incident.locationSource == LocationSource.GPS && incident.locationAccuracyMeters != null) {
+                                append(" (${GeoCoordinateValidator.formatAccuracy(incident.locationAccuracyMeters)})")
+                            }
+                            if (incident.isDemoCoordinates) {
+                                append(" [DEMO DATA]")
+                            }
+                        }
+                        MetadataRow(Icons.Outlined.LocationOn, "Coordinates", "$coordText$suffix")
+                    } else {
+                        MetadataRow(Icons.Outlined.LocationOn, "Coordinates", "Not recorded (manual entry)")
+                    }
                     MetadataRow(Icons.Outlined.Schedule, "Reported At", incident.reportedAt)
                     MetadataRow(Icons.Outlined.PersonOutline, "Reporter Type", incident.reporterType)
                     MetadataRow(Icons.Outlined.AssignmentInd, "Assigned Officer", incident.assignedOfficer)

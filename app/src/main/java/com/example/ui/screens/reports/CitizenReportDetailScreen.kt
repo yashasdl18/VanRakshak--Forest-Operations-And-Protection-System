@@ -49,10 +49,12 @@ import androidx.compose.ui.unit.dp
 import com.example.core.constants.AppConstants
 import com.example.core.constants.NavRoutes
 import com.example.core.model.Incident
+import com.example.core.model.LocationSource
 import com.example.core.model.SessionState
 import com.example.core.model.UiState
 import com.example.core.service.IncidentService
 import com.example.core.service.PermissionService
+import com.example.core.util.GeoCoordinateValidator
 import com.example.ui.components.DemoDisclaimerBanner
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateView
@@ -258,11 +260,32 @@ private fun CitizenReportDetailBody(incident: Incident) {
                 if (incident.locationNotes.isNotBlank()) {
                     DetailInfoRow(Icons.AutoMirrored.Outlined.Notes, "Details", incident.locationNotes)
                 }
-                Text(
-                    text = AppConstants.DEMO_GPS_PLACEHOLDER_LABEL,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (incident.hasValidCoordinates) {
+                    DetailInfoRow(
+                        Icons.Outlined.LocationOn,
+                        "Coordinates",
+                        GeoCoordinateValidator.formatCoordinates(incident.latitude!!, incident.longitude!!)
+                    )
+                    val sourceDetail = if (incident.locationSource == LocationSource.GPS &&
+                        incident.locationAccuracyMeters != null
+                    ) {
+                        "${incident.locationSource.label} (${GeoCoordinateValidator.formatAccuracy(incident.locationAccuracyMeters)})"
+                    } else {
+                        incident.locationSource.label
+                    }
+                    DetailInfoRow(Icons.Outlined.LocationOn, "Source", sourceDetail)
+                    DetailInfoRow(
+                        Icons.Outlined.Schedule,
+                        "Captured At",
+                        GeoCoordinateValidator.formatCapturedAt(incident.locationCapturedAt)
+                    )
+                } else {
+                    Text(
+                        text = AppConstants.DEMO_GPS_PLACEHOLDER_LABEL,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 

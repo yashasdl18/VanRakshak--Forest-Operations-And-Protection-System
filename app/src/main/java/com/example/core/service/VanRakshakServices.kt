@@ -10,6 +10,7 @@ import com.example.core.model.DemoPendingApproval
 import com.example.core.model.FieldTask
 import com.example.core.model.Incident
 import com.example.core.model.IncidentStatus
+import com.example.core.model.LocationSource
 import com.example.core.model.MapZone
 import com.example.core.model.TaskStatus
 import com.example.core.model.TimelineEntry
@@ -101,6 +102,11 @@ class MockIncidentService(
                 locationNotes = submission.locationNotes
             ).ifBlank { submission.locationAreaOrZone.trim() }
 
+            val captured = submission.capturedLocation
+            if (captured != null) {
+                require(captured.isValid) { "Provided location coordinates are invalid." }
+            }
+
             val created = Incident(
                 id = candidateId,
                 title = submission.title.trim(),
@@ -140,7 +146,13 @@ class MockIncidentService(
                 evidenceLocalPath = submission.evidence?.localFilePath,
                 evidenceDisplayName = submission.evidence?.displayName,
                 evidenceMimeType = submission.evidence?.mimeType,
-                clientSubmissionToken = submission.clientSubmissionToken
+                clientSubmissionToken = submission.clientSubmissionToken,
+                latitude = captured?.latitude,
+                longitude = captured?.longitude,
+                locationAccuracyMeters = captured?.accuracyMeters?.takeIf { it.isFinite() && it >= 0f },
+                locationCapturedAt = captured?.capturedAtEpochMillis,
+                locationSource = captured?.source ?: LocationSource.MANUAL,
+                isDemoCoordinates = false
             )
             _incidents.value = listOf(created) + _incidents.value
             created

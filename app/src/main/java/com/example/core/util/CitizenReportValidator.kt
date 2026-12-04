@@ -72,6 +72,10 @@ object CitizenReportValidator {
             "Additional notes cannot exceed ${CitizenReportFormLimits.ADDITIONAL_NOTES_MAX_LENGTH} characters."
         } else null
 
+        val coordinateError = if (draft.capturedLocation != null && !draft.capturedLocation.isValid) {
+            "Captured coordinates must be within valid latitude (-90 to 90) and longitude (-180 to 180) bounds."
+        } else null
+
         return CitizenReportValidationErrors(
             categoryError = categoryError,
             titleError = titleError,
@@ -81,7 +85,8 @@ object CitizenReportValidator {
             landmarkError = landmarkError,
             locationNotesError = locationNotesError,
             dateTimeError = dateTimeError,
-            additionalNotesError = additionalNotesError
+            additionalNotesError = additionalNotesError,
+            coordinateError = coordinateError
         )
     }
 

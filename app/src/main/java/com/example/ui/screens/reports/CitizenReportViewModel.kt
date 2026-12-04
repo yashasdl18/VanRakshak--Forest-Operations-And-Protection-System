@@ -5,17 +5,24 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.core.location.DeviceLocationResult
+import com.example.core.location.DeviceLocationService
+import com.example.core.location.LocationFailureReason
+import com.example.core.location.LocationPermissionStatus
+import com.example.core.model.CapturedLocation
 import com.example.core.model.CitizenReportDraft
 import com.example.core.model.CitizenReportSubmission
 import com.example.core.model.CitizenReportValidationErrors
 import com.example.core.model.EvidenceAttachment
 import com.example.core.model.Incident
 import com.example.core.model.IncidentCategory
+import com.example.core.model.LocationSource
 import com.example.core.model.SessionState
 import com.example.core.service.IncidentService
 import com.example.core.service.PermissionService
 import com.example.core.util.CitizenReportValidator
 import com.example.core.util.EvidenceStorageHelper
+import com.example.core.util.GeoCoordinateValidator
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -30,18 +37,26 @@ data class CitizenReportUiState(
     val hasAttemptedReview: Boolean = false,
     val isImportingEvidence: Boolean = false,
     val evidenceError: String? = null,
+    val isCapturingGps: Boolean = false,
+    val gpsPermissionStatus: LocationPermissionStatus = LocationPermissionStatus.UNKNOWN,
+    val isApproximateGpsOnly: Boolean = false,
+    val gpsErrorReason: LocationFailureReason? = null,
+    val gpsErrorMessage: String? = null,
+    val pendingCoordinateReplacement: CapturedLocation? = null,
     val isSubmitting: Boolean = false,
     val submitError: String? = null,
     val lastSubmittedIncident: Incident? = null
 )
 
 class CitizenReportViewModel(
-    private val incidentService: IncidentService
+    private val incidentService: IncidentService,
+    private val deviceLocationService: DeviceLocationService
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
         CitizenReportUiState(
-            draft = CitizenReportDraft(incidentDateTimeLabel = defaultCurrentDateTimeLabel())
+            draft = CitizenReportDraft(incidentDateTimeLabel = defaultCurrentDateTimeLabel()),
+            gpsPermissionStatus = deviceLocationService.checkPermissionStatus()
         )
     )
     val uiState: StateFlow<CitizenReportUiState> = _uiState.asStateFlow()
@@ -62,7 +77,8 @@ class CitizenReportViewModel(
             draft = CitizenReportDraft(
                 selectedCategory = matchedCategory,
                 incidentDateTimeLabel = defaultCurrentDateTimeLabel()
-            )
+            ),
+            gpsPermissionStatus = deviceLocationService.checkPermissionStatus()
         )
     }
 
@@ -102,11 +118,183 @@ class CitizenReportViewModel(
         updateDraft { it.copy(additionalNotes = value) }
     }
 
-    fun attachPickedEvidence(context: Context, uri: Uri?) {
-        if (uri == null) {
-            // Cancelled selection — preserve existing form state silently
-            return
+    fun refreshGpsPermissionStatus(): LocationPermissionStatus {
+        val checked = deviceLocationService.checkPermissionStatus()
+        val current = _uiState.value
+        val resolved = if (checked == LocationPermissionStatus.UNKNOWN &&
+            (current.gpsPermissionStatus == LocationPermissionStatus.DENIED_CAN_RETRY ||
+                current.gpsPermissionStatus == LocationPermissionStatus.PERMANENTLY_DENIED)
+        ) {
+            current.gpsPermissionStatus
+        } else {
+            checked
         }
+        _uiState.value = current.copy(gpsPermissionStatus = resolved)
+        return resolved
+    }
+
+    fun onGpsPermissionResult(status: LocationPermissionStatus, captureOnGrant: Boolean = true) {
+        when (status) {
+            LocationPermissionStatus.GRANTED_PRECISE,
+            LocationPermissionStatus.GRANTED_APPROXIMATE -> {
+                _uiState.value = _uiState.value.copy(
+                    gpsPermissionStatus = status,
+                    isApproximateGpsOnly = status == LocationPermissionStatus.GRANTED_APPROXIMATE,
+                    gpsErrorReason = null,
+                    gpsErrorMessage = null
+                )
+                if (captureOnGrant) {
+                    captureCurrentGpsLocation(preferPrecise = status == LocationPermissionStatus.GRANTED_PRECISE)
+                }
+            }
+            LocationPermissionStatus.DENIED_CAN_RETRY -> {
+                _uiState.value = _uiState.value.copy(
+                    gpsPermissionStatus = status,
+                    isCapturingGps = false,
+                    gpsErrorReason = LocationFailureReason.PERMISSION_DENIED,
+                    gpsErrorMessage = "GPS permission denied. You can still enter your forest location manually or pick coordinates on the map."
+                )
+            }
+            LocationPermissionStatus.PERMANENTLY_DENIED -> {
+                _uiState.value = _uiState.value.copy(
+                    gpsPermissionStatus = status,
+                    isCapturingGps = false,
+                    gpsErrorReason = LocationFailureReason.PERMISSION_DENIED,
+                    gpsErrorMessage = "Location permission was permanently denied. Open App Settings to enable GPS, or enter location manually."
+                )
+            }
+            LocationPermissionStatus.UNKNOWN -> Unit
+        }
+    }
+
+    fun captureCurrentGpsLocation(preferPrecise: Boolean = true) {
+        if (_uiState.value.isCapturingGps) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isCapturingGps = true,
+                gpsErrorReason = null,
+                gpsErrorMessage = null
+            )
+            when (val result = deviceLocationService.captureCurrentLocation(preferPrecise = preferPrecise)) {
+                is DeviceLocationResult.Success -> {
+                    val existing = _uiState.value.draft.capturedLocation
+                    if (existing != null) {
+                        _uiState.value = _uiState.value.copy(
+                            isCapturingGps = false,
+                            gpsPermissionStatus = deviceLocationService.checkPermissionStatus(),
+                            isApproximateGpsOnly = result.isApproximateOnly,
+                            pendingCoordinateReplacement = result.location,
+                            gpsErrorReason = null,
+                            gpsErrorMessage = null
+                        )
+                    } else {
+                        val updatedDraft = _uiState.value.draft.copy(capturedLocation = result.location)
+                        val updatedErrors = if (_uiState.value.hasAttemptedReview) {
+                            CitizenReportValidator.validate(updatedDraft)
+                        } else {
+                            _uiState.value.validationErrors
+                        }
+                        _uiState.value = _uiState.value.copy(
+                            draft = updatedDraft,
+                            validationErrors = updatedErrors,
+                            isCapturingGps = false,
+                            gpsPermissionStatus = deviceLocationService.checkPermissionStatus(),
+                            isApproximateGpsOnly = result.isApproximateOnly,
+                            pendingCoordinateReplacement = null,
+                            gpsErrorReason = null,
+                            gpsErrorMessage = null
+                        )
+                    }
+                }
+                is DeviceLocationResult.Error -> {
+                    val currentStatus = _uiState.value.gpsPermissionStatus
+                    val resolvedPermission = if (result.reason == LocationFailureReason.PERMISSION_DENIED) {
+                        if (currentStatus == LocationPermissionStatus.PERMANENTLY_DENIED) {
+                            LocationPermissionStatus.PERMANENTLY_DENIED
+                        } else {
+                            LocationPermissionStatus.DENIED_CAN_RETRY
+                        }
+                    } else {
+                        currentStatus
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        isCapturingGps = false,
+                        gpsPermissionStatus = resolvedPermission,
+                        gpsErrorReason = result.reason,
+                        gpsErrorMessage = result.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun applyMapSelectedLocation(
+        latitude: Double,
+        longitude: Double,
+        replaceExistingWithoutPrompt: Boolean = true
+    ): Boolean {
+        if (!GeoCoordinateValidator.isValidCoordinates(latitude, longitude)) {
+            _uiState.value = _uiState.value.copy(
+                gpsErrorReason = LocationFailureReason.INVALID_COORDINATES,
+                gpsErrorMessage = "Selected map coordinates are outside valid geographic bounds."
+            )
+            return false
+        }
+        val mapLocation = CapturedLocation(
+            latitude = latitude,
+            longitude = longitude,
+            accuracyMeters = null,
+            capturedAtEpochMillis = System.currentTimeMillis(),
+            source = LocationSource.MAP_SELECTION
+        )
+        val existing = _uiState.value.draft.capturedLocation
+        if (existing != null && !replaceExistingWithoutPrompt) {
+            _uiState.value = _uiState.value.copy(pendingCoordinateReplacement = mapLocation)
+            return true
+        }
+        updateDraft { it.copy(capturedLocation = mapLocation) }
+        _uiState.value = _uiState.value.copy(
+            isApproximateGpsOnly = false,
+            pendingCoordinateReplacement = null,
+            gpsErrorReason = null,
+            gpsErrorMessage = null
+        )
+        return true
+    }
+
+    fun confirmPendingCoordinateReplacement() {
+        val pending = _uiState.value.pendingCoordinateReplacement ?: return
+        updateDraft { it.copy(capturedLocation = pending) }
+        _uiState.value = _uiState.value.copy(
+            pendingCoordinateReplacement = null,
+            gpsErrorReason = null,
+            gpsErrorMessage = null
+        )
+    }
+
+    fun dismissPendingCoordinateReplacement() {
+        _uiState.value = _uiState.value.copy(pendingCoordinateReplacement = null)
+    }
+
+    fun removeCapturedLocation() {
+        updateDraft { it.copy(capturedLocation = null) }
+        _uiState.value = _uiState.value.copy(
+            isApproximateGpsOnly = false,
+            pendingCoordinateReplacement = null,
+            gpsErrorReason = null,
+            gpsErrorMessage = null
+        )
+    }
+
+    fun clearGpsError() {
+        _uiState.value = _uiState.value.copy(
+            gpsErrorReason = null,
+            gpsErrorMessage = null
+        )
+    }
+
+    fun attachPickedEvidence(context: Context, uri: Uri?) {
+        if (uri == null) return
         if (_uiState.value.isImportingEvidence) return
 
         val previousPath = _uiState.value.draft.evidence?.localFilePath
@@ -215,7 +403,8 @@ class CitizenReportViewModel(
             incidentDateTimeLabel = current.draft.incidentDateTimeLabel.trim(),
             additionalNotes = current.draft.additionalNotes.trim(),
             evidence = current.draft.evidence,
-            clientSubmissionToken = current.draft.clientSubmissionToken
+            clientSubmissionToken = current.draft.clientSubmissionToken,
+            capturedLocation = current.draft.capturedLocation
         )
 
         viewModelScope.launch {
@@ -227,6 +416,7 @@ class CitizenReportViewModel(
                         draft = CitizenReportDraft(incidentDateTimeLabel = defaultCurrentDateTimeLabel()),
                         validationErrors = CitizenReportValidationErrors(),
                         hasAttemptedReview = false,
+                        gpsPermissionStatus = deviceLocationService.checkPermissionStatus(),
                         isSubmitting = false,
                         submitError = null,
                         lastSubmittedIncident = created
@@ -270,11 +460,12 @@ class CitizenReportViewModel(
     }
 
     class Factory(
-        private val incidentService: IncidentService
+        private val incidentService: IncidentService,
+        private val deviceLocationService: DeviceLocationService
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return CitizenReportViewModel(incidentService) as T
+            return CitizenReportViewModel(incidentService, deviceLocationService) as T
         }
     }
 }

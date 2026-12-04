@@ -83,6 +83,7 @@ import com.example.ui.screens.profile.SettingsScreen
 import com.example.ui.screens.reports.CitizenReportDetailScreen
 import com.example.ui.screens.reports.CitizenReportScreen
 import com.example.ui.screens.reports.CitizenReportViewModel
+import com.example.ui.screens.reports.MapLocationPickerScreen
 import com.example.ui.screens.reports.MyReportsScreen
 import com.example.ui.screens.reports.MyReportsViewModel
 import com.example.ui.screens.reports.ReportReviewScreen
@@ -475,13 +476,21 @@ private fun VanRakshakNavHost(
         factory = IncidentsViewModel.Factory(container.incidentService)
     )
     val mapViewModel: MapViewModel = viewModel(
-        factory = MapViewModel.Factory(container.dashboardService, container.incidentService)
+        factory = MapViewModel.Factory(
+            container.dashboardService,
+            container.incidentService,
+            container.deviceLocationService,
+            container.mapConfiguration
+        )
     )
     val tasksViewModel: TasksViewModel = viewModel(
         factory = TasksViewModel.Factory(container.taskService)
     )
     val citizenReportViewModel: CitizenReportViewModel = viewModel(
-        factory = CitizenReportViewModel.Factory(container.incidentService)
+        factory = CitizenReportViewModel.Factory(
+            container.incidentService,
+            container.deviceLocationService
+        )
     )
     val myReportsViewModel: MyReportsViewModel = viewModel(
         factory = MyReportsViewModel.Factory(container.incidentService)
@@ -640,9 +649,11 @@ private fun VanRakshakNavHost(
                 appViewModel = appViewModel,
                 onAuthenticatedNavigateHome = navigateHomeAfterLogin,
                 onReturnDashboard = navigateHomeAfterLogin
-            ) {
+            ) { authSession ->
                 MapScreen(
                     viewModel = mapViewModel,
+                    activeRole = authSession.effectiveRole,
+                    userId = authSession.user.id,
                     onIncidentClick = { id -> navController.navigate(NavRoutes.incidentDetail(id)) }
                 )
             }
@@ -906,6 +917,27 @@ private fun VanRakshakNavHost(
                     viewModel = citizenReportViewModel,
                     authSession = authSession,
                     onNavigateToReview = { navController.navigate(NavRoutes.REPORT_REVIEW) },
+                    onNavigateToMapPicker = { navController.navigate(NavRoutes.MAP_LOCATION_PICKER) },
+                    onBack = { navController.popBackStack() },
+                    onReturnDashboard = navigateHomeAfterLogin
+                )
+            }
+        }
+
+        composable(NavRoutes.MAP_LOCATION_PICKER) {
+            ProtectedRoute(
+                sessionState = sessionState,
+                isSessionInitialized = isSessionInitialized,
+                route = NavRoutes.MAP_LOCATION_PICKER,
+                appViewModel = appViewModel,
+                onAuthenticatedNavigateHome = navigateHomeAfterLogin,
+                onReturnDashboard = navigateHomeAfterLogin
+            ) { authSession ->
+                MapLocationPickerScreen(
+                    viewModel = citizenReportViewModel,
+                    mapConfiguration = container.mapConfiguration,
+                    authSession = authSession,
+                    onLocationConfirmed = { navController.popBackStack() },
                     onBack = { navController.popBackStack() },
                     onReturnDashboard = navigateHomeAfterLogin
                 )

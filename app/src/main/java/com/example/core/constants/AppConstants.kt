@@ -4,18 +4,20 @@ object AppConstants {
     const val APP_NAME = "VanRakshak"
     const val APP_TAGLINE = "Protecting Forests. Empowering Guardians."
     const val APP_DESCRIPTION = "Forest Operations & Protection Management System"
-    const val APP_VERSION = "v1.2.0-phase3"
+    const val APP_VERSION = "v1.3.0-phase4"
     const val DEMO_DATA_LABEL = "Demo data — not live department records."
     const val DEMO_LOCAL_SUBMISSION_LABEL =
         "DEMO DATA / LOCAL DEMO SUBMISSION — Stored locally on this device only. No government or live server transmission."
+    const val DEMO_GPS_PRIVACY_LABEL =
+        "Location is captured only when you explicitly request GPS or map pin selection. No background tracking or server upload."
     const val DEMO_GPS_PLACEHOLDER_LABEL =
-        "GPS Coordinates (Planned Feature) — Manual location entry only in Phase 3. Live GPS capture is not active."
+        "No GPS coordinates attached — manual location description recorded."
     const val DEMO_AUTH_DISCLAIMER =
         "DEMO MODE: Demonstration authentication only. Not government authentication or production security."
     const val DEMO_ROLE_SWITCH_LABEL = "DEMO ROLE SWITCHING"
-    const val MAP_PREVIEW_BANNER_TITLE = "MAP PREVIEW"
+    const val MAP_PREVIEW_BANNER_TITLE = "OPERATIONS MAP"
     const val MAP_PREVIEW_DISCLAIMER =
-        "Sample locations only. Live map and GPS integration planned for a future phase."
+        "Demo incident markers are clearly labeled DEMO DATA. Real citizen submissions only show coordinates when captured by the user."
     const val SESSION_DURATION_MILLIS = 12 * 60 * 60 * 1000L // 12h simulated demo session
 }
 
@@ -27,6 +29,7 @@ object NavRoutes {
     const val INCIDENTS = "incidents"
     const val MY_REPORTS = "my_reports"
     const val MAP = "map"
+    const val MAP_LOCATION_PICKER = "map_location_picker"
     const val TASKS = "tasks"
     const val PROFILE = "profile"
     const val NOTIFICATIONS = "notifications"
