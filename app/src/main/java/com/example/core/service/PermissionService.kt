@@ -10,6 +10,7 @@ object PermissionService {
         UserRole.CITIZEN to setOf(
             Permission.VIEW_CITIZEN_DASHBOARD,
             Permission.SUBMIT_INCIDENT_REPORT_PREVIEW,
+            Permission.CREATE_CITIZEN_REPORT,
             Permission.VIEW_OWN_REPORTS,
             Permission.VIEW_PUBLIC_INCIDENTS,
             Permission.VIEW_INCIDENT_DETAILS,
@@ -57,6 +58,12 @@ object PermissionService {
         return permissions.any { granted.contains(it) }
     }
 
+    fun canCreateCitizenReport(role: UserRole?): Boolean =
+        hasPermission(role, Permission.CREATE_CITIZEN_REPORT)
+
+    fun canViewOwnReports(role: UserRole?): Boolean =
+        hasPermission(role, Permission.VIEW_OWN_REPORTS)
+
     fun canAccessRoute(role: UserRole?, route: String?): Boolean {
         if (route == null) return false
         // Public routes
@@ -85,16 +92,20 @@ object PermissionService {
                 Permission.VIEW_ALL_INCIDENTS
             )
 
+            route == NavRoutes.MY_REPORTS ->
+                canViewOwnReports(role)
+
+            route.startsWith("citizen_report_detail/") ->
+                canViewOwnReports(role) && hasPermission(role, Permission.VIEW_INCIDENT_DETAILS)
+
             route.startsWith("incident_detail/") ->
                 hasPermission(role, Permission.VIEW_INCIDENT_DETAILS)
 
-            route.startsWith("report_placeholder") ->
-                hasAnyPermission(
-                    role,
-                    Permission.SUBMIT_INCIDENT_REPORT_PREVIEW,
-                    Permission.VIEW_ASSIGNED_INCIDENTS,
-                    Permission.VIEW_ALL_INCIDENTS
-                )
+            route.startsWith("citizen_report") ||
+                route == NavRoutes.REPORT_REVIEW ||
+                route.startsWith("report_success/") ||
+                route.startsWith("report_placeholder") ->
+                canCreateCitizenReport(role)
 
             route == NavRoutes.MAP ->
                 hasPermission(role, Permission.VIEW_OPERATIONS_MAP)
@@ -128,6 +139,12 @@ object PermissionService {
     }
 
     fun requiredRoleDescriptionForRoute(route: String): String = when {
+        route.startsWith("citizen_report") ||
+            route == NavRoutes.REPORT_REVIEW ||
+            route.startsWith("report_success/") ||
+            route.startsWith("report_placeholder") ||
+            route == NavRoutes.MY_REPORTS ->
+            "Citizen (Demo)"
         route == NavRoutes.MAP || route == NavRoutes.TASKS || route.startsWith("task_detail/") ->
             "Forest Officer or Administrator"
         route == NavRoutes.ADMIN_OPERATIONS ||
@@ -136,6 +153,35 @@ object PermissionService {
             route == NavRoutes.SETTINGS ->
             "Administrator"
         else -> "Authenticated Demo User"
+    }
+
+    fun ownCitizenReportsFor(
+        incidents: List<com.example.core.model.Incident>,
+        role: UserRole?,
+        userId: String
+    ): List<com.example.core.model.Incident> {
+        if (!canViewOwnReports(role) || userId.isBlank()) return emptyList()
+        return incidents
+            .filter { it.reporterUserId == userId }
+            .sortedByDescending { it.reportedEpochMillis }
+    }
+
+    fun canViewIncidentDetails(
+        incident: com.example.core.model.Incident,
+        role: UserRole?,
+        userId: String
+    ): Boolean {
+        if (role == null || !hasPermission(role, Permission.VIEW_INCIDENT_DETAILS)) return false
+        return when {
+            hasPermission(role, Permission.VIEW_ALL_INCIDENTS) -> true
+            hasPermission(role, Permission.VIEW_ASSIGNED_INCIDENTS) ->
+                incident.assignedOfficer.contains("Raghavendra Kumar", ignoreCase = true) ||
+                    incident.reporterUserId == userId ||
+                    incident.isPublicVisible
+            hasAnyPermission(role, Permission.VIEW_OWN_REPORTS, Permission.VIEW_PUBLIC_INCIDENTS) ->
+                incident.reporterUserId == userId || incident.isPublicVisible
+            else -> false
+        }
     }
 
     fun visibleIncidentsFor(

@@ -72,6 +72,17 @@ class IncidentsViewModel(
 
     init {
         loadIncidents()
+        observeIncidents()
+    }
+
+    private fun observeIncidents() {
+        viewModelScope.launch {
+            incidentService.incidentsFlow.collect { latest ->
+                if (_sourceState.value is UiState.Success) {
+                    _sourceState.value = UiState.Success(latest)
+                }
+            }
+        }
     }
 
     fun setRoleContext(role: UserRole, userId: String) {

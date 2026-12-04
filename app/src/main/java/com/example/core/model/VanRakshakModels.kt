@@ -84,6 +84,7 @@ sealed interface SessionState {
 enum class Permission {
     VIEW_CITIZEN_DASHBOARD,
     SUBMIT_INCIDENT_REPORT_PREVIEW,
+    CREATE_CITIZEN_REPORT,
     VIEW_OWN_REPORTS,
     VIEW_PUBLIC_INCIDENTS,
     VIEW_OFFICER_DASHBOARD,
@@ -110,13 +111,34 @@ enum class ThemeMode(val label: String) {
     DARK("Dark Mode")
 }
 
-enum class IncidentCategory(val label: String) {
-    FOREST_FIRE("Forest Fire"),
-    WILDLIFE_CONFLICT("Wildlife Conflict"),
-    ILLEGAL_LOGGING("Illegal Logging"),
-    POACHING_SUSPICION("Poaching Suspicion"),
-    ENCROACHMENT("Encroachment"),
-    OTHER("Other")
+enum class IncidentCategory(
+    val label: String,
+    val description: String
+) {
+    FOREST_FIRE(
+        label = "Forest Fire",
+        description = "Smoke plumes, dry brush ignition, or active flames in forest zones."
+    ),
+    WILDLIFE_CONFLICT(
+        label = "Wildlife Conflict",
+        description = "Animal sightings near villages, livestock encounters, or injured wildlife."
+    ),
+    ILLEGAL_LOGGING(
+        label = "Illegal Logging",
+        description = "Unauthorized tree felling, timber transport, or chainsaw activity."
+    ),
+    POACHING_SUSPICION(
+        label = "Poaching Suspicion",
+        description = "Wire snares, traps, suspicious night movement, or hunting signs."
+    ),
+    ENCROACHMENT(
+        label = "Encroachment",
+        description = "Unauthorized land clearing, fencing, or boundary pillar tampering."
+    ),
+    OTHER(
+        label = "Other",
+        description = "Blocked patrol tracks, damaged signage, or other forest safety hazards."
+    )
 }
 
 enum class IncidentStatus(val label: String) {
@@ -161,7 +183,16 @@ data class Incident(
     val assignedOfficer: String,
     val isPublicVisible: Boolean,
     val evidencePlaceholderNote: String,
-    val timeline: List<TimelineEntry>
+    val timeline: List<TimelineEntry>,
+    val villageOrLocality: String = "",
+    val landmark: String = "",
+    val locationNotes: String = "",
+    val incidentDateTimeLabel: String = reportedAt,
+    val additionalNotes: String = "",
+    val evidenceLocalPath: String? = null,
+    val evidenceDisplayName: String? = null,
+    val evidenceMimeType: String? = null,
+    val clientSubmissionToken: String? = null
 )
 
 enum class TaskStatus(val label: String) {

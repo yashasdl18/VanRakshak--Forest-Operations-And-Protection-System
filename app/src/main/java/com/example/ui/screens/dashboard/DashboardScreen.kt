@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -108,6 +109,8 @@ fun DashboardScreen(
     unreadNotificationCount: Int,
     onNotificationsClick: () -> Unit,
     onReportIncidentClick: (String?) -> Unit,
+    onMyReportsClick: () -> Unit,
+    onCitizenReportClick: (String) -> Unit,
     onViewAllIncidentsClick: () -> Unit,
     onIncidentClick: (String) -> Unit,
     onViewAllTasksClick: () -> Unit,
@@ -188,37 +191,40 @@ fun DashboardScreen(
 
                     when (effectiveRole) {
                         UserRole.CITIZEN -> {
+                            val ownReports = PermissionService.ownCitizenReportsFor(
+                                incidents = data.allIncidents,
+                                role = effectiveRole,
+                                userId = activeUser.id
+                            )
                             item {
                                 DashboardHeroCard(
                                     title = "Protecting Our Forests",
-                                    subtitle = "Report environmental threats responsibly and track public forest safety updates.",
-                                    ctaLabel = "Report Incident",
+                                    subtitle = "Submit local demo incident reports, attach optional evidence, and track your report status.",
+                                    ctaLabel = "Submit New Report",
                                     onReportClick = { onReportIncidentClick(null) }
                                 )
                             }
 
                             item {
                                 QuickActionsSection(
-                                    onQuickAction = { category -> onReportIncidentClick(category.label) }
+                                    onQuickAction = { category -> onReportIncidentClick(category.name) }
                                 )
                             }
 
                             item {
                                 CitizenSummarySection(
                                     user = activeUser,
-                                    visibleIncidents = visibleIncidents,
-                                    unreadNotificationCount = unreadNotificationCount,
-                                    onNotificationsClick = onNotificationsClick,
-                                    onViewAllReportsClick = onViewAllIncidentsClick
+                                    allIncidents = data.allIncidents,
+                                    onSubmitNewReportClick = { onReportIncidentClick(null) },
+                                    onMyReportsClick = onMyReportsClick
                                 )
                             }
 
                             item {
-                                RecentIncidentsSection(
-                                    title = "My Reports & Public Updates",
-                                    incidents = visibleIncidents.take(3),
-                                    onViewAll = onViewAllIncidentsClick,
-                                    onIncidentClick = onIncidentClick
+                                CitizenRecentSubmissionsSection(
+                                    ownReports = ownReports.take(3),
+                                    onMyReportsClick = onMyReportsClick,
+                                    onReportClick = onCitizenReportClick
                                 )
                             }
 
@@ -650,14 +656,15 @@ private fun QuickActionTile(
 @Composable
 private fun CitizenSummarySection(
     user: DemoUser,
-    visibleIncidents: List<Incident>,
-    unreadNotificationCount: Int,
-    onNotificationsClick: () -> Unit,
-    onViewAllReportsClick: () -> Unit
+    allIncidents: List<Incident>,
+    onSubmitNewReportClick: () -> Unit,
+    onMyReportsClick: () -> Unit
 ) {
     val extras = VanRakshakThemeExtras.colors
-    val ownReports = visibleIncidents.filter { it.reporterUserId == user.id }
-    val resolvedOwn = ownReports.count { it.status == IncidentStatus.RESOLVED }
+    val stats = com.example.core.util.CitizenReportValidator.computeCitizenStats(
+        incidents = allIncidents,
+        userId = user.id
+    )
 
     Surface(
         modifier = Modifier
@@ -672,42 +679,116 @@ private fun CitizenSummarySection(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Citizen Report Status Summary",
+                text = "My Report Summary (Local Demo)",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            DemoDisclaimerBanner(
+                title = "DEMO DATA / LOCAL DEMO SUBMISSION",
+                subtitle = "Statistics derived from reports submitted by ${user.fullName}."
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StatMetricCard(
-                    label = "My Submissions",
-                    value = ownReports.size.toString(),
+                    label = "Submitted",
+                    value = stats.submittedCount.toString(),
                     icon = Icons.Outlined.ReportProblem,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("citizen_stat_submitted")
+                )
+                StatMetricCard(
+                    label = "Pending",
+                    value = stats.pendingCount.toString(),
+                    icon = Icons.Outlined.PendingActions,
+                    tint = extras.warning,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("citizen_stat_pending")
                 )
                 StatMetricCard(
                     label = "Resolved",
-                    value = resolvedOwn.toString(),
+                    value = stats.resolvedCount.toString(),
                     icon = Icons.Outlined.AssignmentTurnedIn,
                     tint = extras.success,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("citizen_stat_resolved")
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = onViewAllReportsClick,
-                    modifier = Modifier.weight(1f)
+                Button(
+                    onClick = onSubmitNewReportClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("citizen_submit_report_button")
                 ) {
-                    Text("View My Reports")
+                    Text("Submit New Report")
                 }
                 OutlinedButton(
-                    onClick = onNotificationsClick,
-                    modifier = Modifier.weight(1f)
+                    onClick = onMyReportsClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("citizen_my_reports_button")
                 ) {
-                    Text("Alerts ($unreadNotificationCount)")
+                    Text("My Reports")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CitizenRecentSubmissionsSection(
+    ownReports: List<Incident>,
+    onMyReportsClick: () -> Unit,
+    onReportClick: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier.testTag("citizen_recent_submissions_section"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Recent Submissions",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = onMyReportsClick,
+                modifier = Modifier.testTag("citizen_view_all_my_reports")
+            ) {
+                Text("My Reports")
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        if (ownReports.isEmpty()) {
+            com.example.ui.components.EmptyStateView(
+                title = "No recent submissions",
+                description = "Submit your first local demo report to track its status here."
+            )
+        } else {
+            ownReports.forEach { incident ->
+                IncidentSummaryCard(
+                    incident = incident,
+                    onClick = { onReportClick(incident.id) }
+                )
             }
         }
     }
@@ -1246,7 +1327,7 @@ private fun StatMetricCard(
 ) {
     val extras = VanRakshakThemeExtras.colors
     Surface(
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) {},
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, extras.border)

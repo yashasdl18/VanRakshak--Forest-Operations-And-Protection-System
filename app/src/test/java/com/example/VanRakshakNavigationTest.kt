@@ -133,11 +133,21 @@ class FakePreferencesRepository(
 }
 
 class ImmediateIncidentService : IncidentService {
+    private val delegate = com.example.core.service.MockIncidentService(simulatedDelayMillis = 0L)
+    override val incidentsFlow = delegate.incidentsFlow
+
     override suspend fun getIncidents(): Result<List<Incident>> =
-        Result.success(MockVanRakshakData.incidents)
+        Result.success(delegate.getIncidents().getOrDefault(MockVanRakshakData.incidents))
 
     override suspend fun getIncidentById(id: String): Result<Incident?> =
-        Result.success(MockVanRakshakData.incidents.firstOrNull { it.id == id })
+        delegate.getIncidentById(id)
+
+    override suspend fun submitCitizenReport(
+        submission: com.example.core.model.CitizenReportSubmission
+    ): Result<Incident> = delegate.submitCitizenReport(submission)
+
+    override suspend fun getCitizenReports(userId: String): Result<List<Incident>> =
+        delegate.getCitizenReports(userId)
 }
 
 class ImmediateTaskService : TaskService {

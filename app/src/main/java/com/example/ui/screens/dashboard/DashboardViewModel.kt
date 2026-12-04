@@ -42,6 +42,19 @@ class DashboardViewModel(
 
     init {
         loadDashboard()
+        observeIncidents()
+    }
+
+    private fun observeIncidents() {
+        viewModelScope.launch {
+            incidentService.incidentsFlow.collect { latestIncidents ->
+                val current = _uiState.value
+                if (current is UiState.Success) {
+                    val sorted = latestIncidents.sortedByDescending { it.reportedEpochMillis }
+                    _uiState.value = UiState.Success(current.data.copy(allIncidents = sorted))
+                }
+            }
+        }
     }
 
     fun loadDashboard() {

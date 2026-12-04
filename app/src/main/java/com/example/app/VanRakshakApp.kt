@@ -80,6 +80,13 @@ import com.example.ui.screens.notifications.NotificationsScreen
 import com.example.ui.screens.onboarding.OnboardingScreen
 import com.example.ui.screens.profile.ProfileScreen
 import com.example.ui.screens.profile.SettingsScreen
+import com.example.ui.screens.reports.CitizenReportDetailScreen
+import com.example.ui.screens.reports.CitizenReportScreen
+import com.example.ui.screens.reports.CitizenReportViewModel
+import com.example.ui.screens.reports.MyReportsScreen
+import com.example.ui.screens.reports.MyReportsViewModel
+import com.example.ui.screens.reports.ReportReviewScreen
+import com.example.ui.screens.reports.ReportSubmissionSuccessScreen
 import com.example.ui.screens.splash.SplashScreen
 import com.example.ui.screens.tasks.TaskDetailScreen
 import com.example.ui.screens.tasks.TasksScreen
@@ -112,7 +119,7 @@ private val DestDashboard = TopLevelDestination(
 )
 
 private val DestMyReports = TopLevelDestination(
-    route = NavRoutes.INCIDENTS,
+    route = NavRoutes.MY_REPORTS,
     label = "Reports",
     selectedIcon = Icons.Filled.Report,
     unselectedIcon = Icons.Outlined.ReportProblem,
@@ -473,6 +480,12 @@ private fun VanRakshakNavHost(
     val tasksViewModel: TasksViewModel = viewModel(
         factory = TasksViewModel.Factory(container.taskService)
     )
+    val citizenReportViewModel: CitizenReportViewModel = viewModel(
+        factory = CitizenReportViewModel.Factory(container.incidentService)
+    )
+    val myReportsViewModel: MyReportsViewModel = viewModel(
+        factory = MyReportsViewModel.Factory(container.incidentService)
+    )
 
     val loginUiState by appViewModel.loginUiState.collectAsStateWithLifecycle()
 
@@ -560,8 +573,11 @@ private fun VanRakshakNavHost(
                     unreadNotificationCount = unreadCount,
                     onNotificationsClick = { navController.navigate(NavRoutes.NOTIFICATIONS) },
                     onReportIncidentClick = { category ->
-                        navController.navigate(NavRoutes.reportPlaceholder(category))
+                        citizenReportViewModel.startNewDraft(category)
+                        navController.navigate(NavRoutes.citizenReport(category))
                     },
+                    onMyReportsClick = { navigateToTopLevel(navController, NavRoutes.MY_REPORTS) },
+                    onCitizenReportClick = { id -> navController.navigate(NavRoutes.citizenReportDetail(id)) },
                     onViewAllIncidentsClick = { navigateToTopLevel(navController, NavRoutes.INCIDENTS) },
                     onIncidentClick = { id -> navController.navigate(NavRoutes.incidentDetail(id)) },
                     onViewAllTasksClick = { navigateToTopLevel(navController, NavRoutes.TASKS) },
@@ -590,6 +606,28 @@ private fun VanRakshakNavHost(
                     activeRole = authSession.effectiveRole,
                     userId = authSession.user.id,
                     onIncidentClick = { id -> navController.navigate(NavRoutes.incidentDetail(id)) }
+                )
+            }
+        }
+
+        composable(NavRoutes.MY_REPORTS) {
+            ProtectedRoute(
+                sessionState = sessionState,
+                isSessionInitialized = isSessionInitialized,
+                route = NavRoutes.MY_REPORTS,
+                appViewModel = appViewModel,
+                onAuthenticatedNavigateHome = navigateHomeAfterLogin,
+                onReturnDashboard = navigateHomeAfterLogin
+            ) { authSession ->
+                MyReportsScreen(
+                    viewModel = myReportsViewModel,
+                    authSession = authSession,
+                    onCreateNewReport = {
+                        citizenReportViewModel.startNewDraft(null)
+                        navController.navigate(NavRoutes.citizenReport())
+                    },
+                    onReportClick = { id -> navController.navigate(NavRoutes.citizenReportDetail(id)) },
+                    onReturnDashboard = navigateHomeAfterLogin
                 )
             }
         }
@@ -782,8 +820,34 @@ private fun VanRakshakNavHost(
                 IncidentDetailScreen(
                     incidentId = incidentId,
                     incidentService = container.incidentService,
+                    activeRole = authSession.effectiveRole,
+                    userId = authSession.user.id,
                     canManageIncident = canManage,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onReturnDashboard = navigateHomeAfterLogin
+                )
+            }
+        }
+
+        composable(
+            route = NavRoutes.CITIZEN_REPORT_DETAIL,
+            arguments = listOf(navArgument(NavRoutes.ARG_INCIDENT_ID) { type = NavType.StringType })
+        ) { backStackEntry ->
+            val incidentId = backStackEntry.arguments?.getString(NavRoutes.ARG_INCIDENT_ID).orEmpty()
+            ProtectedRoute(
+                sessionState = sessionState,
+                isSessionInitialized = isSessionInitialized,
+                route = NavRoutes.citizenReportDetail(incidentId),
+                appViewModel = appViewModel,
+                onAuthenticatedNavigateHome = navigateHomeAfterLogin,
+                onReturnDashboard = navigateHomeAfterLogin
+            ) { authSession ->
+                CitizenReportDetailScreen(
+                    incidentId = incidentId,
+                    incidentService = container.incidentService,
+                    authSession = authSession,
+                    onBack = { navController.popBackStack() },
+                    onReturnDashboard = navigateHomeAfterLogin
                 )
             }
         }
@@ -815,6 +879,87 @@ private fun VanRakshakNavHost(
                     },
                     onBack = { navController.popBackStack() },
                     onOpenIncident = { id -> navController.navigate(NavRoutes.incidentDetail(id)) }
+                )
+            }
+        }
+
+        composable(
+            route = NavRoutes.CITIZEN_REPORT,
+            arguments = listOf(
+                navArgument(NavRoutes.ARG_CATEGORY) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { backStackEntry ->
+            val category = backStackEntry.arguments?.getString(NavRoutes.ARG_CATEGORY)
+            ProtectedRoute(
+                sessionState = sessionState,
+                isSessionInitialized = isSessionInitialized,
+                route = NavRoutes.citizenReport(category),
+                appViewModel = appViewModel,
+                onAuthenticatedNavigateHome = navigateHomeAfterLogin,
+                onReturnDashboard = navigateHomeAfterLogin
+            ) { authSession ->
+                CitizenReportScreen(
+                    viewModel = citizenReportViewModel,
+                    authSession = authSession,
+                    onNavigateToReview = { navController.navigate(NavRoutes.REPORT_REVIEW) },
+                    onBack = { navController.popBackStack() },
+                    onReturnDashboard = navigateHomeAfterLogin
+                )
+            }
+        }
+
+        composable(NavRoutes.REPORT_REVIEW) {
+            ProtectedRoute(
+                sessionState = sessionState,
+                isSessionInitialized = isSessionInitialized,
+                route = NavRoutes.REPORT_REVIEW,
+                appViewModel = appViewModel,
+                onAuthenticatedNavigateHome = navigateHomeAfterLogin,
+                onReturnDashboard = navigateHomeAfterLogin
+            ) { authSession ->
+                ReportReviewScreen(
+                    viewModel = citizenReportViewModel,
+                    authSession = authSession,
+                    onEditReport = { navController.popBackStack() },
+                    onSubmitted = { created ->
+                        navController.navigate(NavRoutes.reportSuccess(created.id)) {
+                            popUpTo(NavRoutes.CITIZEN_REPORT) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    onReturnDashboard = navigateHomeAfterLogin
+                )
+            }
+        }
+
+        composable(
+            route = NavRoutes.REPORT_SUCCESS,
+            arguments = listOf(navArgument(NavRoutes.ARG_INCIDENT_ID) { type = NavType.StringType })
+        ) { backStackEntry ->
+            val incidentId = backStackEntry.arguments?.getString(NavRoutes.ARG_INCIDENT_ID).orEmpty()
+            ProtectedRoute(
+                sessionState = sessionState,
+                isSessionInitialized = isSessionInitialized,
+                route = NavRoutes.reportSuccess(incidentId),
+                appViewModel = appViewModel,
+                onAuthenticatedNavigateHome = navigateHomeAfterLogin,
+                onReturnDashboard = navigateHomeAfterLogin
+            ) { authSession ->
+                ReportSubmissionSuccessScreen(
+                    incidentId = incidentId,
+                    incidentService = container.incidentService,
+                    authSession = authSession,
+                    onViewDetails = { id ->
+                        navController.navigate(NavRoutes.citizenReportDetail(id)) {
+                            popUpTo(NavRoutes.HOME)
+                        }
+                    },
+                    onGoToMyReports = { navigateToTopLevel(navController, NavRoutes.MY_REPORTS) },
+                    onBackToDashboard = { navigateToTopLevel(navController, NavRoutes.HOME) }
                 )
             }
         }

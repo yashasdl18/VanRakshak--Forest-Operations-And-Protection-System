@@ -66,8 +66,11 @@ import com.example.ui.theme.VanRakshakThemeExtras
 fun IncidentDetailScreen(
     incidentId: String,
     incidentService: IncidentService,
+    activeRole: com.example.core.model.UserRole,
+    userId: String,
     canManageIncident: Boolean,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onReturnDashboard: () -> Unit
 ) {
     var uiState by remember { mutableStateOf<UiState<Incident?>>(UiState.Loading) }
     var retryCounter by remember { mutableStateOf(0) }
@@ -121,23 +124,37 @@ fun IncidentDetailScreen(
                 )
                 is UiState.Success -> {
                     val incident = state.data
-                    if (incident == null) {
-                        EmptyStateView(
-                            title = "Incident not found",
-                            description = "No demonstration record exists for ID $incidentId.",
-                            actionLabel = "Go Back",
-                            onAction = onBack,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    } else {
-                        IncidentDetailBody(
+                    when {
+                        incident == null -> {
+                            EmptyStateView(
+                                title = "Incident not found",
+                                description = "No demonstration record exists for ID $incidentId.",
+                                actionLabel = "Go Back",
+                                onAction = onBack,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                        !com.example.core.service.PermissionService.canViewIncidentDetails(
                             incident = incident,
-                            canManageIncident = canManageIncident,
-                            onPhaseAction = { title, message ->
-                                phaseNoticeTitle = title
-                                phaseNoticeMessage = message
-                            }
-                        )
+                            role = activeRole,
+                            userId = userId
+                        ) -> {
+                            com.example.ui.screens.auth.AccessDeniedScreen(
+                                attemptedRoute = com.example.core.constants.NavRoutes.incidentDetail(incidentId),
+                                activeRole = activeRole,
+                                onReturnDashboard = onReturnDashboard
+                            )
+                        }
+                        else -> {
+                            IncidentDetailBody(
+                                incident = incident,
+                                canManageIncident = canManageIncident,
+                                onPhaseAction = { title, message ->
+                                    phaseNoticeTitle = title
+                                    phaseNoticeMessage = message
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -173,7 +190,7 @@ private fun IncidentDetailBody(
         item {
             DemoDisclaimerBanner(
                 title = AppConstants.DEMO_DATA_LABEL,
-                subtitle = "Incident workflow mutations and evidence upload are planned for Phase 3."
+                subtitle = "Incident status workflows and officer assignment are planned for future phases."
             )
         }
 
@@ -278,24 +295,18 @@ private fun IncidentDetailBody(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Evidence Placeholder",
+                            text = "Evidence Attachment",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.background,
-                        shape = MaterialTheme.shapes.small,
-                        border = BorderStroke(1.dp, extras.border)
-                    ) {
-                        Text(
-                            text = incident.evidencePlaceholderNote,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
+                    com.example.ui.screens.reports.components.EvidencePreviewCard(
+                        localFilePath = incident.evidenceLocalPath,
+                        displayName = incident.evidenceDisplayName,
+                        fallbackNote = incident.evidencePlaceholderNote,
+                        isDemoPlaceholder = incident.evidenceLocalPath == null &&
+                            !incident.evidenceDisplayName.isNullOrBlank()
+                    )
                 }
             }
         }
