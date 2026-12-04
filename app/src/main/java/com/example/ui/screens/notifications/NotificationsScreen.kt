@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Assignment
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.LocalFireDepartment
@@ -168,7 +168,7 @@ private fun NotificationCard(
         NotificationType.CRITICAL_ALERT -> Icons.Outlined.LocalFireDepartment to extras.danger
         NotificationType.INCIDENT_RECEIVED -> Icons.Outlined.NotificationsNone to extras.warning
         NotificationType.INSPECTION_SCHEDULED -> Icons.Outlined.EventAvailable to extras.info
-        NotificationType.TASK_DUE -> Icons.Outlined.Assignment to MaterialTheme.colorScheme.primary
+        NotificationType.TASK_DUE -> Icons.AutoMirrored.Outlined.Assignment to MaterialTheme.colorScheme.primary
         NotificationType.STATUS_UPDATED -> Icons.Outlined.Update to extras.success
     }
 

@@ -7,9 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
@@ -19,7 +20,6 @@ import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Map
@@ -138,8 +138,8 @@ private val DestMap = TopLevelDestination(
 private val DestTasks = TopLevelDestination(
     route = NavRoutes.TASKS,
     label = "Tasks",
-    selectedIcon = Icons.Filled.Assignment,
-    unselectedIcon = Icons.Outlined.Assignment,
+    selectedIcon = Icons.AutoMirrored.Filled.Assignment,
+    unselectedIcon = Icons.AutoMirrored.Outlined.Assignment,
     testTag = "nav_tasks"
 )
 

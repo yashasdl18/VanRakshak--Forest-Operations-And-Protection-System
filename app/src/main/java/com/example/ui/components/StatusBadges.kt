@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.AssignmentInd
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Dangerous
 import androidx.compose.material.icons.outlined.Forest
 import androidx.compose.material.icons.outlined.Gavel
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Pets
@@ -46,7 +46,7 @@ fun categoryIcon(category: IncidentCategory): ImageVector = when (category) {
     IncidentCategory.ILLEGAL_LOGGING -> Icons.Outlined.Forest
     IncidentCategory.POACHING_SUSPICION -> Icons.Outlined.Shield
     IncidentCategory.ENCROACHMENT -> Icons.Outlined.Gavel
-    IncidentCategory.OTHER -> Icons.Outlined.HelpOutline
+    IncidentCategory.OTHER -> Icons.AutoMirrored.Outlined.HelpOutline
 }
 
 @Composable

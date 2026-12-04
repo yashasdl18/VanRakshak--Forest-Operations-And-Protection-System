@@ -22,13 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Assignment
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.AddAlert
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.Assignment
 import androidx.compose.material.icons.outlined.AssignmentTurnedIn
 import androidx.compose.material.icons.outlined.CheckCircleOutline
-import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Forest
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Groups
@@ -778,7 +778,7 @@ private fun OfficerOperationalShortcuts(
             )
             QuickActionTile(
                 label = "Field Tasks",
-                icon = Icons.Outlined.Assignment,
+                icon = Icons.AutoMirrored.Outlined.Assignment,
                 accentColor = extras.info,
                 onClick = onOpenTasks,
                 modifier = Modifier.weight(1f).testTag("officer_shortcut_tasks")
@@ -852,7 +852,7 @@ private fun OfficerSnapshotSection(
             StatMetricCard(
                 label = "Active Operations",
                 value = activeOps.toString(),
-                icon = Icons.Outlined.FactCheck,
+                icon = Icons.AutoMirrored.Outlined.FactCheck,
                 tint = extras.info,
                 modifier = Modifier.weight(1f)
             )
@@ -1036,7 +1036,7 @@ private fun AdminDerivedMetricsSection(
             StatMetricCard(
                 label = "Active Operations",
                 value = activeOperations.toString(),
-                icon = Icons.Outlined.FactCheck,
+                icon = Icons.AutoMirrored.Outlined.FactCheck,
                 tint = extras.info,
                 modifier = Modifier.weight(1f)
             )
@@ -1453,7 +1453,7 @@ private fun DepartmentActivitySection(activities: List<ActivityItem>) {
                             Icon(
                                 imageVector = when (activity.activityType) {
                                     ActivityType.REPORT_SUBMITTED -> Icons.Outlined.AddAlert
-                                    ActivityType.INSPECTION_COMPLETED -> Icons.Outlined.FactCheck
+                                    ActivityType.INSPECTION_COMPLETED -> Icons.AutoMirrored.Outlined.FactCheck
                                     ActivityType.CASE_ASSIGNED -> Icons.Outlined.Groups
                                     ActivityType.STATUS_UPDATED -> Icons.Outlined.History
                                 },
